@@ -12,8 +12,7 @@ import {
   type LightingMood,
 } from './textures';
 import type { WallpaperId } from '../data/portfolio';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { loadGltfWithRetry } from './loadGltfWithRetry';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildSciFiLab, type SciFiLabRefs } from './buildSciFiLab';
 import { buildWeatherSky } from './buildWeatherSky';
@@ -454,11 +453,8 @@ export function buildBedroomScene(
   disposables.push(weatherSky);
   villageGroup.add(weatherSky.group);
 
-  const forestLoader = new GLTFLoader();
-  forestLoader.setMeshoptDecoder(MeshoptDecoder);
-  MeshoptDecoder.ready.then(() => {
-    forestLoader.load(
-      '/models/pine_forest_at_sunset.glb',
+  loadGltfWithRetry(
+    '/models/pine_forest_at_sunset.glb',
     (gltf) => {
       const forest = gltf.scene;
       forest.updateMatrixWorld(true);
@@ -626,12 +622,10 @@ export function buildBedroomScene(
         disposables.push(merged, mat);
       });
     },
-    undefined,
     () => {
       // ignore if model fails to load
     }
-    );
-  });
+  );
 
   scene.add(villageGroup);
 

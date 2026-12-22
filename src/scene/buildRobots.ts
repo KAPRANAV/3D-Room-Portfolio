@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { loadGltfWithRetry } from './loadGltfWithRetry';
 
 export interface DoomBones {
   hips?: THREE.Bone;
@@ -184,14 +183,10 @@ export function buildCombatRobots(
     });
   });
 
-  // Load victor_von_doom.glb once (with MeshoptDecoder for EXT_meshopt_compression) and clone across all 6 enemies
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  THREE.DefaultLoadingManager.itemStart('victor-von-doom-init');
-  MeshoptDecoder.ready.then(() => {
-    loader.load(
-      '/models/victor_von_doom.glb',
-      (gltf) => {
+  // Load victor_von_doom.glb once (with MeshoptDecoder + automatic retry) and clone across all 6 enemies
+  loadGltfWithRetry(
+    '/models/victor_von_doom.glb',
+    (gltf) => {
         const template = gltf.scene;
         template.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(template);
@@ -250,13 +245,10 @@ export function buildCombatRobots(
           },
         });
       },
-      undefined,
-      () => {
-        // ignore load failure
-      }
-    );
-    THREE.DefaultLoadingManager.itemEnd('victor-von-doom-init');
-  });
+    () => {
+      // ignore load failure
+    }
+  );
 
   return {
     robots,

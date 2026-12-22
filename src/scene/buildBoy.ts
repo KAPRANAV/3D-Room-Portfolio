@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { loadGltfWithRetry } from './loadGltfWithRetry';
 import {
   buildArmoredSuit,
   type ArmorTextureSuite,
@@ -236,11 +235,8 @@ export function buildSuitUpStage(
   boySkeleton.skeleton.calculateInverses();
 
   let skinnedBoy: THREE.SkinnedMesh | null = null;
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  MeshoptDecoder.ready.then(() => {
-    loader.load(
-      '/models/anime-boy.glb',
+  loadGltfWithRetry(
+    '/models/anime-boy.glb',
     (gltf) => {
       const model = gltf.scene;
       const box = new THREE.Box3().setFromObject(model);
@@ -288,12 +284,10 @@ export function buildSuitUpStage(
         skinnedBoy.bind(boySkeleton.skeleton);
       }
     },
-    undefined,
     () => {
       // ignore load failure
     }
-    );
-  });
+  );
 
   // Volumetric floor thruster glow & impact shockwave
   const thrusterGlowMat = new THREE.MeshBasicMaterial({
