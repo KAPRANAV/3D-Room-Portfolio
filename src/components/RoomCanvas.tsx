@@ -558,12 +558,16 @@ export function RoomCanvas({
       const labRef = refsRef.current?.lab;
       const villageRef = refsRef.current?.villageGroup;
       const handsRefCurr = handsRef.current;
+      const stageCurr = suitUpStageRef.current;
       const prevLabVis = labRef?.group.visible ?? true;
       const prevDomeVis = labRef?.domeGroup.visible ?? true;
       const prevVillageVis = villageRef?.visible ?? true;
       const prevHandsVis = handsRefCurr?.root.visible ?? false;
       const prevRobotVis = labRef?.robots.map((r) => r.group.visible) ?? [];
       const prevDroneVis = labRef?.drones.map((d) => d.group.visible) ?? [];
+      const prevFrustum: Array<{ obj: THREE.Object3D; fc: boolean }> = [];
+      const prevStageChildren: Array<{ obj: THREE.Object3D; vis: boolean }> = [];
+      const prevFxChildren: Array<{ obj: THREE.Object3D; vis: boolean }> = [];
 
       if (labRef) {
         labRef.group.visible = true;
@@ -578,8 +582,24 @@ export function RoomCanvas({
       }
       if (villageRef) villageRef.visible = true;
       if (handsRefCurr) handsRefCurr.root.visible = true;
+      if (stageCurr) {
+        stageCurr.root.children.forEach((c) => {
+          prevStageChildren.push({ obj: c, vis: c.visible });
+          c.visible = true;
+        });
+      }
+      fxGroup.children.forEach((c) => {
+        prevFxChildren.push({ obj: c, vis: c.visible });
+        c.visible = true;
+      });
+      const prevStreakVis = speedStreaks.visible;
+      speedStreaks.visible = true;
 
       scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh || (obj as THREE.Line).isLine || (obj as THREE.Points).isPoints) {
+          prevFrustum.push({ obj, fc: obj.frustumCulled });
+          obj.frustumCulled = false;
+        }
         if ((obj as THREE.Mesh).isMesh) {
           const mat = (obj as THREE.Mesh).material;
           const mats = Array.isArray(mat) ? mat : [mat];
@@ -592,8 +612,20 @@ export function RoomCanvas({
           });
         }
       });
+      // Compile AND execute one warm-up render so ANGLE/D3D11 finishes all lazy shader linking during load
       renderer.compile(scene, camera);
+      renderer.render(scene, camera);
 
+      prevFrustum.forEach(({ obj, fc }) => {
+        obj.frustumCulled = fc;
+      });
+      prevStageChildren.forEach(({ obj, vis }) => {
+        obj.visible = vis;
+      });
+      prevFxChildren.forEach(({ obj, vis }) => {
+        obj.visible = vis;
+      });
+      speedStreaks.visible = prevStreakVis;
       if (labRef) {
         labRef.group.visible = prevLabVis;
         labRef.domeGroup.visible = prevDomeVis;
