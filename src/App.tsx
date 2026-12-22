@@ -325,6 +325,7 @@ export default function App() {
         default:
           if (action.startsWith('suit:')) {
             const id = action.slice(5);
+            setHoverTarget(null);
             if (equippedSuitId === id) {
               soundEngine.playSuitRemove();
               setEquippedSuitId(null);
@@ -340,6 +341,7 @@ export default function App() {
   );
 
   const handleSuitUpComplete = useCallback((suitId: string) => {
+    setHoverTarget(null);
     setSuitUpSuitId(null);
     setEquippedSuitId(suitId);
   }, []);
@@ -347,6 +349,7 @@ export default function App() {
   const handleTeleport = useCallback((zone: PlayerZone) => {
     soundEngine.unlock();
     soundEngine.playSwitchClick();
+    setHoverTarget(null);
     if (zone !== 'bedroom') setDoorOpen(true);
     if (zone === 'arena') setTrainingDoorOpen(true);
     setMusicOpen(false);

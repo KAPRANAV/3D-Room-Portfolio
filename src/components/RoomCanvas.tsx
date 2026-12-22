@@ -718,6 +718,28 @@ export function RoomCanvas({
     const blastSphereGeo = new THREE.SphereGeometry(0.45, 18, 14);
     const sparkGeo = new THREE.BoxGeometry(0.065, 0.065, 0.2);
     const missileGeo = new THREE.CapsuleGeometry(0.075, 0.42, 4, 8);
+    // Pre-warm spark & shock-ring additive materials/geometries inside fxGroup so the first beam shot never stalls
+    const prewarmSparkMat = new THREE.MeshBasicMaterial({
+      color: 0xffe49e,
+      transparent: true,
+      opacity: 0.01,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const prewarmSpark = new THREE.Mesh(sparkGeo, prewarmSparkMat);
+    prewarmSpark.visible = false;
+    fxGroup.add(prewarmSpark);
+    const prewarmRingMat = new THREE.MeshBasicMaterial({
+      color: 0x5eeaff,
+      transparent: true,
+      opacity: 0.01,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const prewarmRing = new THREE.Mesh(ringGeo, prewarmRingMat);
+    prewarmRing.visible = false;
+    fxGroup.add(prewarmRing);
     missileGeo.rotateX(Math.PI / 2);
     const pillarCoreGeo = new THREE.CylinderGeometry(0.65, 0.85, 76, 16, 1, true);
     const pillarSheathGeo = new THREE.CylinderGeometry(1.75, 2.4, 76, 18, 1, true);
