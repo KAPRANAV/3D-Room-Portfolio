@@ -194,12 +194,15 @@ function createContinuousBeam(parent: THREE.Object3D, withLight = true): Continu
   const impactSphere = new THREE.Mesh(impactGeo, impactMat);
   const impactLight = new THREE.PointLight(0x5eeaff, 0, 14.0, 2);
   group.add(impactSphere);
-  if (withLight) group.add(impactLight);
+  // Keep impactLight on `parent` (always visible, toggled via intensity=0) so firing beams
+  // NEVER changes NUM_POINT_LIGHTS or triggers a WebGL shader recompilation freeze!
+  if (withLight) parent.add(impactLight);
   group.visible = false;
   parent.add(group);
 
   const setVisible = (v: boolean) => {
     group.visible = v;
+    if (!v) impactLight.intensity = 0;
   };
 
   const update = (
@@ -294,6 +297,7 @@ function createContinuousBeam(parent: THREE.Object3D, withLight = true): Continu
       sheathMat.dispose();
       haloMat.dispose();
       impactMat.dispose();
+      parent.remove(impactLight);
       parent.remove(group);
     },
   };
@@ -653,6 +657,8 @@ export function RoomCanvas({
 
     const fpHands = buildFirstPersonHands(sceneRefs.lab.texSuite, Math.min(4, renderer.capabilities.getMaxAnisotropy()));
     camera.add(fpHands.root);
+    // Attach muzzleLight directly to camera so toggling fpHands.root.visible never changes NUM_POINT_LIGHTS!
+    camera.add(fpHands.muzzleLight);
     handsRef.current = fpHands;
 
     const suitUpStage = buildSuitUpStage(
@@ -1983,7 +1989,7 @@ export function RoomCanvas({
       const dualFire = firingNow && (shieldTimer > 0 || lanceTimer > 0);
       const beamActiveNow = firingNow || unibeamTimer > 0;
 
-      if (fpHands.root.visible && activeSuit) {
+      if (activeSuit) {
         aimBlendR = THREE.MathUtils.damp(aimBlendR, firingNow ? 1 : 0, 14, dt);
         aimBlendL = THREE.MathUtils.damp(aimBlendL, dualFire ? 1 : 0, 14, dt);
 
@@ -2051,9 +2057,23 @@ export function RoomCanvas({
             hitRobot = sceneRefs.lab.robots.find((r) => r.hitTarget === allHits[0].object) ?? null;
           }
         } else {
-          const wHits = beamRaycaster.intersectObject(sceneRefs.lab.domeMesh, false);
-          if (wHits.length > 0) _aimEnd.copy(wHits[0].point);
-          else _aimEnd.copy(_rayOrigin).addScaledVector(_forward, 145);
+          // Analytic ray-sphere intersection with the 160m dome (zero triangle traversal, instant!)
+          const ocX = _rayOrigin.x - DOME_CENTER_X;
+          const ocY = _rayOrigin.y;
+          const ocZ = _rayOrigin.z - DOME_CENTER_Z;
+          const b = ocX * _forward.x + ocY * _forward.y + ocZ * _forward.z;
+          const c = ocX * ocX + ocY * ocY + ocZ * ocZ - DOME_RADIUS * DOME_RADIUS;
+          const disc = b * b - c;
+          if (disc >= 0) {
+            const tHit = -b + Math.sqrt(disc);
+            if (tHit > 0 && tHit < 200) {
+              _aimEnd.copy(_rayOrigin).addScaledVector(_forward, tHit);
+            } else {
+              _aimEnd.copy(_rayOrigin).addScaledVector(_forward, 145);
+            }
+          } else {
+            _aimEnd.copy(_rayOrigin).addScaledVector(_forward, 145);
+          }
         }
 
         const wScale = activeSuit.beamWidth * (shieldTimer > 0 ? 1.38 : 1.0) * (overdriveTimer > 0 ? 1.28 : 1.0);
@@ -2117,6 +2137,7 @@ export function RoomCanvas({
         }
       } else {
         soundEngine.setBeamSound(false);
+        fpHands.muzzleLight.intensity = 0;
         beamRight.setVisible(false);
         beamLeft.setVisible(false);
         unibeam.setVisible(false);
@@ -2543,6 +2564,7 @@ export function RoomCanvas({
       sparkGeo.dispose();
       missileGeo.dispose();
       fpHands.dispose();
+      camera.remove(fpHands.muzzleLight);
       suitUpStage.dispose();
       sceneRefs.dispose();
       envTex.dispose();

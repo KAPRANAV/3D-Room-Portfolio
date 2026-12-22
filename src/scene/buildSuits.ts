@@ -1386,13 +1386,13 @@ export function buildFirstPersonHands(
   root.add(left.arm, right.arm);
 
   const shieldMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x7fd4ff,
       emissive: 0x3ba8ff,
       emissiveIntensity: 1.6,
       transparent: true,
       opacity: 0.36,
-      roughness: 0.08,
+      roughness: 0.12,
       metalness: 0.1,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -1408,9 +1408,10 @@ export function buildFirstPersonHands(
   aegisShield.visible = false;
   root.add(aegisShield);
 
+  // muzzleLight is returned to RoomCanvas and attached directly to `camera` (outside `root`)
+  // so toggling `hands.root.visible` after Suit-Up never changes NUM_POINT_LIGHTS or recompiles shaders!
   const muzzleLight = new THREE.PointLight(0x5eeaff, 0, 12.0, 2);
   muzzleLight.position.set(0.24, -0.1, -0.72);
-  root.add(muzzleLight);
 
   const setStealthCloak = (cloaked: boolean) => {
     const op = cloaked ? 0.28 : 1.0;

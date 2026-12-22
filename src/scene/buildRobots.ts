@@ -317,7 +317,6 @@ export function buildCombatRobots(
 
       // Simplify materials once on template & hide invisible helper meshes (opacity === 0)
       const simplifiedMap = new Map<THREE.Material, THREE.Material>();
-      const visibleBox = new THREE.Box3();
       const tmpBox = new THREE.Box3();
 
       template.traverse((obj) => {
@@ -345,11 +344,20 @@ export function buildCombatRobots(
           return;
         }
         m.material = Array.isArray(m.material) ? newMats : newMats[0];
+      });
 
-        if (m.geometry) {
-          m.geometry.computeBoundingBox();
-          if (m.geometry.boundingBox) {
-            tmpBox.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
+      // Compute TRUE skinned bounding box (applies bone/inverseBindMatrices — NOT unskinned node matrixWorld,
+      // which in victor_von_doom.glb sits at z = -278.21 and would shift Doom ~500m away from his health bar!)
+      const visibleBox = new THREE.Box3();
+      template.traverse((obj) => {
+        if (!(obj as THREE.Mesh).isMesh || !obj.visible) return;
+        const m = obj as THREE.Mesh;
+        if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
+          const sm = m as THREE.SkinnedMesh;
+          sm.skeleton?.update();
+          sm.computeBoundingBox();
+          if (sm.boundingBox) {
+            tmpBox.copy(sm.boundingBox).applyMatrix4(sm.matrixWorld);
             if (
               Number.isFinite(tmpBox.min.x) &&
               Number.isFinite(tmpBox.min.y) &&
@@ -373,9 +381,13 @@ export function buildCombatRobots(
         Number.isFinite(size.y) && size.y > 0.05
           ? THREE.MathUtils.clamp(targetHeight / size.y, 0.05, 30)
           : 1.8;
-      const offX = Number.isFinite(center.x) ? -center.x * scale : 0;
-      const offY = Number.isFinite(fullBox.min.y) ? -fullBox.min.y * scale : 0;
-      const offZ = Number.isFinite(center.z) ? -center.z * scale : 0;
+
+      // Guard against any extreme unskinned pivot offset so Doom ALWAYS stands directly beneath his health bar
+      const rawOffX = Number.isFinite(center.x) ? -center.x * scale : 0;
+      const rawOffZ = Number.isFinite(center.z) ? -center.z * scale : 0;
+      const offX = Math.abs(rawOffX) < 12 ? rawOffX : 0;
+      const offZ = Math.abs(rawOffZ) < 12 ? rawOffZ : 0;
+      const offY = Number.isFinite(fullBox.min.y) && Math.abs(fullBox.min.y * scale) < 20 ? -fullBox.min.y * scale : 0;
 
       robots.forEach((rb, i) => {
         const clone = cloneSkinned(template);

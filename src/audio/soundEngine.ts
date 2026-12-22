@@ -673,6 +673,19 @@ class SoundEngine {
     });
   }
 
+  private cachedNoiseBuf: AudioBuffer | null = null;
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.cachedNoiseBuf && this.cachedNoiseBuf.sampleRate === ctx.sampleRate) {
+      return this.cachedNoiseBuf;
+    }
+    const bufLen = ctx.sampleRate * 2;
+    const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) d[i] = Math.random() * 2 - 1;
+    this.cachedNoiseBuf = buf;
+    return buf;
+  }
+
   public setBeamSound(active: boolean, pitchMul = 1.0, heavy = false) {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
@@ -701,12 +714,8 @@ class SoundEngine {
         sub.connect(gain);
         sub.start();
 
-        const bufLen = ctx.sampleRate;
-        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < bufLen; i++) d[i] = (Math.random() * 2 - 1) * 0.55;
         const noise = ctx.createBufferSource();
-        noise.buffer = buf;
+        noise.buffer = this.getNoiseBuffer(ctx);
         noise.loop = true;
         noise.connect(filter);
         noise.start();
@@ -741,12 +750,8 @@ class SoundEngine {
         filter.frequency.value = 320;
         filter.connect(gain);
 
-        const bufLen = ctx.sampleRate * 2;
-        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < bufLen; i++) d[i] = Math.random() * 2 - 1;
         const src = ctx.createBufferSource();
-        src.buffer = buf;
+        src.buffer = this.getNoiseBuffer(ctx);
         src.loop = true;
         src.connect(filter);
         src.start();
