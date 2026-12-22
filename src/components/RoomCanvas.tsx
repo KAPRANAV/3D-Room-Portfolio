@@ -32,6 +32,16 @@ export interface HoverTarget {
   label: string;
 }
 
+export interface ProximityCallout {
+  id: string;
+  action: InteractiveAction;
+  title: string;
+  hint: string;
+  x: number;
+  y: number;
+  side: 'left' | 'right';
+}
+
 export interface SuitTelemetry {
   score: number;
   hits: number;
@@ -83,6 +93,7 @@ interface RoomCanvasProps {
   onPointerLockChange: (locked: boolean) => void;
   onZoneChange: (zone: PlayerZone) => void;
   onTelemetryChange: (stats: SuitTelemetry) => void;
+  onCalloutsChange?: (callouts: ProximityCallout[]) => void;
   onSuitUpComplete: (suitId: string) => void;
   onReady?: () => void;
   onLoadProgress?: (pct: number) => void;
@@ -353,6 +364,7 @@ export function RoomCanvas({
   onPointerLockChange,
   onZoneChange,
   onTelemetryChange,
+  onCalloutsChange,
   onSuitUpComplete,
   onReady,
   onLoadProgress,
@@ -386,6 +398,7 @@ export function RoomCanvas({
     onPointerLockChange,
     onZoneChange,
     onTelemetryChange,
+    onCalloutsChange,
     onSuitUpComplete,
   });
 
@@ -408,6 +421,7 @@ export function RoomCanvas({
       onPointerLockChange,
       onZoneChange,
       onTelemetryChange,
+      onCalloutsChange,
       onSuitUpComplete,
     };
   });
@@ -1665,6 +1679,58 @@ export function RoomCanvas({
     let avgFrameMs = 16.6;
     let perfSampleCount = 0;
     let lastClockUpdate = 0;
+    let lastCalloutEmit = 0;
+    let hadCallouts = false;
+    const _calloutTmp = new THREE.Vector3();
+    const CALLOUT_ANCHORS: {
+      id: string;
+      action: InteractiveAction;
+      title: string;
+      hint: string;
+      pos: THREE.Vector3;
+      maxDist: number;
+    }[] = [
+      {
+        id: 'music',
+        action: 'vinyl',
+        title: 'Music Player',
+        hint: 'Press E · Play music or pick a song',
+        pos: new THREE.Vector3(-3.76, 1.08, 2.46),
+        maxDist: 3.1,
+      },
+      {
+        id: 'pc',
+        action: 'pc-sit',
+        title: 'Gaming PC',
+        hint: 'Press E · Sit down & open portfolio desktop',
+        pos: new THREE.Vector3(-0.1, 1.18, -2.95),
+        maxDist: 3.2,
+      },
+      {
+        id: 'door',
+        action: 'door-toggle',
+        title: 'Armor Lab Door',
+        hint: 'Press E · Open / Close door',
+        pos: new THREE.Vector3(-1.75, 1.32, 3.55),
+        maxDist: 3.2,
+      },
+      {
+        id: 'curtain',
+        action: 'curtain-toggle',
+        title: 'Curtains',
+        hint: 'Press E · Open / Close curtains',
+        pos: new THREE.Vector3(-4.04, 1.65, -0.15),
+        maxDist: 3.2,
+      },
+      {
+        id: 'training-door',
+        action: 'training-door',
+        title: 'Training Dome Gate',
+        hint: 'Press E · Open / Seal training room',
+        pos: new THREE.Vector3(0, 2.1, BLAST_DOOR_Z),
+        maxDist: 5.0,
+      },
+    ];
     const tzOffsetMs = new Date().getTimezoneOffset() * 60000;
 
     const onVisibilityChange = () => {
@@ -2515,6 +2581,62 @@ export function RoomCanvas({
       }
 
       if (activeSuit || currentZone !== 'bedroom') emitTelemetry(false);
+
+      // 8. 3D-projected proximity pointer callouts for nearby interactables
+      const cb = stateRef.current.onCalloutsChange;
+      if (cb && now - lastCalloutEmit > 45) {
+        lastCalloutEmit = now;
+        if (s.isSeated) {
+          if (hadCallouts) {
+            hadCallouts = false;
+            cb([]);
+          }
+        } else {
+          const vw = renderer.domElement.clientWidth || window.innerWidth;
+          const vh = renderer.domElement.clientHeight || window.innerHeight;
+          const next: ProximityCallout[] = [];
+          for (let i = 0; i < CALLOUT_ANCHORS.length; i++) {
+            const a = CALLOUT_ANCHORS[i];
+            const dist = playerPos.distanceTo(a.pos);
+            if (dist > a.maxDist) continue;
+            _calloutTmp.copy(a.pos).project(camera);
+            if (_calloutTmp.z >= 1 || _calloutTmp.z <= -1) continue;
+            if (_calloutTmp.x < -0.92 || _calloutTmp.x > 0.92 || _calloutTmp.y < -0.88 || _calloutTmp.y > 0.88) {
+              continue;
+            }
+            const sx = (_calloutTmp.x * 0.5 + 0.5) * vw;
+            const sy = (-_calloutTmp.y * 0.5 + 0.5) * vh;
+            const hint =
+              a.id === 'door'
+                ? s.doorOpen
+                  ? 'Press E · Close Armor Lab door'
+                  : 'Press E · Open Armor Lab door'
+                : a.id === 'curtain'
+                  ? s.curtainsClosed
+                    ? 'Press E · Open window curtains'
+                    : 'Press E · Close window curtains'
+                  : a.id === 'training-door'
+                    ? s.trainingDoorOpen
+                      ? 'Press E · Seal training dome'
+                      : 'Press E · Open training dome'
+                    : a.hint;
+            next.push({
+              id: a.id,
+              action: a.action,
+              title: a.title,
+              hint,
+              x: Math.round(sx),
+              y: Math.round(sy),
+              side: sx > vw * 0.54 ? 'left' : 'right',
+            });
+            if (next.length >= 2) break;
+          }
+          if (next.length > 0 || hadCallouts) {
+            hadCallouts = next.length > 0;
+            cb(next);
+          }
+        }
+      }
 
       renderer.render(scene, camera);
 

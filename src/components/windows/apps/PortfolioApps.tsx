@@ -170,6 +170,12 @@ export function AboutApp({ onOpenApp }: { onOpenApp: (appId: string) => void }) 
               </div>
             </div>
           ))}
+          <h3 className="text-[12px] font-bold mt-4 mb-1.5">Certifications</h3>
+          <ul className="space-y-1 text-[11.5px]" style={{ color: 'var(--win-text-muted)' }}>
+            {PORTFOLIO_PROFILE.certifications.map((cert) => (
+              <li key={cert}>• {cert}</li>
+            ))}
+          </ul>
         </div>
         <div>
           <h3 className="text-[12px] font-bold mb-2">Outside of Code</h3>

@@ -1,28 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ChevronDown,
-  ChevronUp,
-  Crosshair,
   Disc3,
-  DoorOpen,
   FolderOpen,
-  Home,
-  Lamp,
-  Monitor,
   Pause,
   Play,
-  RotateCcw,
-  Shield,
   SkipBack,
   SkipForward,
-  Sparkles,
-  Volume2,
-  VolumeX,
-  Wind,
   X,
-  Zap,
 } from 'lucide-react';
-import { RoomCanvas, type HoverTarget, type PlayerZone, type SuitTelemetry } from './components/RoomCanvas';
+import {
+  RoomCanvas,
+  type HoverTarget,
+  type PlayerZone,
+  type ProximityCallout,
+  type SuitTelemetry,
+} from './components/RoomCanvas';
 import { VirtualDesktop } from './components/windows/VirtualDesktop';
 import type { MediaTrack } from './components/windows/apps/MediaPlayerApp';
 import type { InteractiveAction } from './scene/buildBedroom';
@@ -46,8 +38,8 @@ export default function App() {
   const [loadProgress, setLoadProgress] = useState(8);
   const [loaderDone, setLoaderDone] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [dockOpen, setDockOpen] = useState(true);
   const [hoverTarget, setHoverTarget] = useState<HoverTarget | null>(null);
+  const [callouts, setCallouts] = useState<ProximityCallout[]>([]);
   const [pointerLocked, setPointerLocked] = useState(false);
 
   // Sci-Fi Armor Lab, Openable Doors, Flight & Special Powers State
@@ -142,9 +134,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isSeated) return;
-      if (e.key === 'h' || e.key === 'H') {
-        setDockOpen((o) => !o);
-      } else if (e.key === 'u' || e.key === 'U') {
+      if (e.key === 'u' || e.key === 'U') {
         setEquippedSuitId((prev) => {
           if (prev) soundEngine.playSuitRemove();
           return null;
@@ -412,6 +402,7 @@ export default function App() {
         onPointerLockChange={setPointerLocked}
         onZoneChange={setPlayerZone}
         onTelemetryChange={setTelemetry}
+        onCalloutsChange={setCallouts}
         onSuitUpComplete={handleSuitUpComplete}
         onReady={() => setSceneReady(true)}
         onLoadProgress={setLoadProgress}
@@ -503,28 +494,14 @@ export default function App() {
           )}
 
           <div
-            className="fixed top-4 left-4 z-10 px-3.5 py-2 rounded-lg pointer-events-none max-w-[340px]"
-            style={{ background: 'rgba(12, 16, 22, 0.82)', border: '1px solid rgba(255,255,255,0.12)' }}
+            className="fixed top-4 left-4 z-10 px-3.5 py-2 rounded-lg pointer-events-none max-w-[300px]"
+            style={{ background: 'rgba(12, 16, 22, 0.78)', border: '1px solid rgba(255,255,255,0.12)' }}
           >
             <div className="text-[14px] font-semibold tracking-tight text-[#f6f3ed] leading-tight">
-              {equippedSuit
-                ? `${equippedSuit.mark} · ${equippedSuit.name}`
-                : playerZone === 'lab'
-                  ? 'Hall of Armor — Sci-Fi Lab'
-                  : playerZone === 'arena'
-                    ? 'Test Bay 04 (160m Dome)'
-                    : 'K A Pranav'}
-            </div>
-            <div className="text-[10.5px] text-[#c7c0b4] leading-snug mt-0.5">
-              {equippedSuit
-                ? 'LMB beam · F flight · Q power · X tech · V surge'
-                : 'WASD move · Drag/click look · E interact'}
+              Portfolio
             </div>
             {equippedSuit && (
               <div className="mt-1.5 space-y-1">
-                <div className="text-[9.5px] font-mono text-[#8ecae6] truncate">
-                  {equippedSuit.techSkills[0]} · {equippedSuit.techSkills[1]}
-                </div>
                 {(
                   [
                     ['Q', equippedSuit.abilityName, telemetry.abilityReady, telemetry.abilityCooldownPct, `#${equippedSuit.reactor.toString(16).padStart(6, '0')}`],
@@ -548,6 +525,46 @@ export default function App() {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Right-side game-style control tips */}
+          <div
+            className="fixed right-4 top-1/2 -translate-y-1/2 z-10 px-3 py-2.5 rounded-lg pointer-events-none flex flex-col gap-1.5"
+            style={{
+              background: 'rgba(12, 16, 22, 0.72)',
+              border: '1px solid rgba(255,255,255,0.12)',
+              backdropFilter: 'blur(6px)',
+            }}
+          >
+            {(
+              [
+                ['WASD', 'Move'],
+                ['Click', 'Lock cursor'],
+                ['ESC', 'Unlock cursor'],
+                ...(equippedSuit
+                  ? ([
+                      ['F', telemetry.flying ? 'Land' : 'Fly'],
+                      ['LMB', 'Shoot beam'],
+                      ['Q', 'Power'],
+                      ['X', 'Tech'],
+                      ['V', 'Surge'],
+                    ] as const)
+                  : []),
+              ] as const
+            ).map(([k, desc]) => (
+              <div key={k} className="flex items-center justify-end gap-2 text-[10.5px]">
+                <span className="text-[#c9c3b8] tracking-wide">{desc}</span>
+                <kbd
+                  className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold text-[#f5e7c8] min-w-[38px] text-center"
+                  style={{
+                    background: 'rgba(255,255,255,0.1)',
+                    border: '1px solid rgba(255,220,165,0.28)',
+                  }}
+                >
+                  {k}
+                </kbd>
+              </div>
+            ))}
           </div>
 
           {/* Live Combat + Flight Telemetry Panel */}
@@ -618,25 +635,69 @@ export default function App() {
             )}
           </div>
 
+          {/* Proximity 3D pointer callouts pointing to Music Player, PC, Door, Curtains */}
+          {!musicOpen && callouts.length > 0 && (
+            <div className="fixed inset-0 pointer-events-none z-10 overflow-hidden">
+              {callouts.map((c) => {
+                const isRight = c.side === 'right';
+                const dx = isRight ? 54 : -54;
+                const dy = -26;
+                return (
+                  <div key={c.id} className="absolute" style={{ left: c.x, top: c.y }}>
+                    {/* Glowing anchor dot on the 3D object */}
+                    <div
+                      className="absolute -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full"
+                      style={{
+                        background: '#f5d298',
+                        boxShadow: '0 0 0 3px rgba(245,210,152,0.28), 0 0 12px rgba(245,210,152,0.85)',
+                      }}
+                    />
+                    {/* Leader pointer line */}
+                    <svg
+                      className="absolute overflow-visible pointer-events-none"
+                      style={{ left: 0, top: 0 }}
+                      width="1"
+                      height="1"
+                    >
+                      <polyline
+                        points={`0,0 ${dx * 0.55},${dy} ${dx},${dy}`}
+                        fill="none"
+                        stroke="rgba(245,210,152,0.85)"
+                        strokeWidth="1.5"
+                      />
+                    </svg>
+                    {/* Label card at the other end of the pointer */}
+                    <button
+                      type="button"
+                      onClick={() => handleAction(c.action)}
+                      className="absolute -translate-y-1/2 px-2.5 py-1.5 rounded-md text-left pointer-events-auto cursor-pointer whitespace-nowrap shadow-lg"
+                      style={{
+                        left: isRight ? dx : undefined,
+                        right: isRight ? undefined : -dx,
+                        top: dy,
+                        background: 'rgba(14, 17, 22, 0.88)',
+                        border: '1px solid rgba(245,210,152,0.4)',
+                        backdropFilter: 'blur(6px)',
+                      }}
+                    >
+                      <div className="text-[11px] font-semibold text-[#f8e7c4] leading-tight">{c.title}</div>
+                      <div className="text-[10px] text-[#d2ccc0] leading-tight mt-0.5">{c.hint}</div>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {hoverTarget && !musicOpen && (
             <div
-              className="fixed left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-md text-[12px] font-medium text-[#f8f5ef] whitespace-nowrap pointer-events-none"
+              className="fixed bottom-6 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-md text-[12px] font-medium text-[#f8f5ef] whitespace-nowrap pointer-events-none"
               style={{
-                bottom: dockOpen ? '86px' : '54px',
                 background: 'rgba(20, 18, 15, 0.86)',
                 border: '1px solid rgba(255,220,170,0.28)',
               }}
             >
               Press <span className="font-mono font-semibold text-[#f4c98c]">E</span> or click · {hoverTarget.label}
-            </div>
-          )}
-
-          {pointerLocked && !equippedSuit && playerZone === 'bedroom' && (
-            <div
-              className="fixed top-4 right-4 z-10 px-3 py-1.5 rounded-md text-[11px] text-[#d6d0c4] pointer-events-none"
-              style={{ background: 'rgba(18, 16, 14, 0.72)', border: '1px solid rgba(255,255,255,0.1)' }}
-            >
-              Press Esc to unlock cursor
             </div>
           )}
 
@@ -739,208 +800,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Collapsible Unified Bottom Control Dock */}
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center max-w-[94vw]">
-            <button
-              type="button"
-              onClick={() => setDockOpen((o) => !o)}
-              className="px-3 py-1 rounded-t-md text-[11px] font-medium text-[#e0d9ce] inline-flex items-center gap-1 cursor-pointer hover:text-white"
-              style={{
-                background: 'rgba(20, 18, 16, 0.84)',
-                border: '1px solid rgba(255,255,255,0.12)',
-                borderBottom: dockOpen ? 'none' : undefined,
-              }}
-            >
-              {dockOpen ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
-              <span>{dockOpen ? 'Hide Controls' : 'Show Controls'}</span>
-            </button>
-
-            {dockOpen && (
-              <div
-                className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-2 rounded-lg overflow-x-auto max-w-full"
-                style={{
-                  background: 'rgba(18, 16, 14, 0.86)',
-                  border: '1px solid rgba(255,255,255,0.14)',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={handleSitDown}
-                  className="px-3 py-1.5 rounded-md text-[12px] font-semibold text-[#161311] bg-[#e9c48c] hover:bg-[#f0d1a0] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                >
-                  <Monitor size={14} /> PC
-                </button>
-
-                {playerZone === 'bedroom' ? (
-                  <button
-                    type="button"
-                    onClick={() => handleTeleport('lab')}
-                    className="px-2.5 py-1.5 rounded-md text-[11.5px] font-semibold text-[#0b131c] bg-[#5ed9ff] hover:bg-[#82e2ff] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                  >
-                    <Shield size={13} /> Armor Lab
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleTeleport('bedroom')}
-                      className="px-2.5 py-1.5 rounded-md text-[11.5px] font-medium text-[#d6d0c4] hover:text-white hover:bg-white/10 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Home size={13} /> Bedroom
-                    </button>
-                    {playerZone === 'lab' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleTeleport('arena')}
-                        className="px-2.5 py-1.5 rounded-md text-[11.5px] font-semibold text-[#140e07] bg-[#ffaa52] hover:bg-[#ffbe78] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Crosshair size={13} /> Training
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playNotify();
-                          setResetDronesSignal((n) => n + 1);
-                        }}
-                        className="px-2.5 py-1.5 rounded-md text-[11.5px] font-medium text-[#ffd09a] hover:bg-white/10 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <RotateCcw size={13} /> Targets
-                      </button>
-                    )}
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => handleAction('door-toggle')}
-                  className={`px-2 py-1.5 rounded-md text-[11.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                    doorOpen ? 'text-[#84e3ff] bg-white/10' : 'text-[#c2bbb0] hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  <DoorOpen size={13} /> {doorOpen ? 'Close Lab' : 'Open Lab'}
-                </button>
-
-                {playerZone !== 'bedroom' && (
-                  <button
-                    type="button"
-                    onClick={() => handleAction('training-door')}
-                    className={`px-2 py-1.5 rounded-md text-[11.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                      trainingDoorOpen ? 'text-[#5eeaff] bg-white/10' : 'text-[#ffb961] hover:bg-white/10'
-                    }`}
-                  >
-                    <DoorOpen size={13} /> {trainingDoorOpen ? 'Seal Dome' : 'Open Dome'}
-                  </button>
-                )}
-
-                {equippedSuit && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setFlightSignal((n) => n + 1)}
-                      className={`px-2.5 py-1.5 rounded-md text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                        telemetry.flying ? 'bg-[#5eeaff] text-[#09131c]' : 'bg-white/15 text-[#9ee8ff] hover:bg-white/25'
-                      }`}
-                    >
-                      <Wind size={13} /> {telemetry.flying ? 'Land [F]' : 'Fly [F]'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSpecialSignal((n) => n + 1)}
-                      disabled={!telemetry.abilityReady}
-                      className={`px-2.5 py-1.5 rounded-md text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                        telemetry.abilityReady
-                          ? 'bg-[#ffaa4d] text-[#171007] hover:bg-[#ffc073] cursor-pointer'
-                          : 'bg-white/10 text-[#89929e] cursor-not-allowed'
-                      }`}
-                      title={equippedSuit.abilityDesc}
-                    >
-                      <Zap size={13} /> Power [Q]
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTechniqueSignal((n) => n + 1)}
-                      disabled={!telemetry.techniqueReady}
-                      className={`px-2.5 py-1.5 rounded-md text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                        telemetry.techniqueReady
-                          ? 'bg-[#6bd8ff] text-[#091520] hover:bg-[#93e4ff] cursor-pointer'
-                          : 'bg-white/10 text-[#89929e] cursor-not-allowed'
-                      }`}
-                      title={equippedSuit.techniqueDesc}
-                    >
-                      <Crosshair size={13} /> Tech [X]
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setOverdriveSignal((n) => n + 1)}
-                      disabled={!telemetry.overdriveReady}
-                      className={`px-2.5 py-1.5 rounded-md text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                        telemetry.overdriveActive
-                          ? 'bg-[#ffe17a] text-[#1a1306] cursor-pointer'
-                          : telemetry.overdriveReady
-                            ? 'bg-white/15 text-[#ffe17a] hover:bg-white/25 cursor-pointer'
-                            : 'bg-white/10 text-[#89929e] cursor-not-allowed'
-                      }`}
-                      title={`${equippedSuit.overdriveName}: +45% speed, +80% beam power, faster cooldowns`}
-                    >
-                      <Sparkles size={13} /> Surge [V]
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.playSuitRemove();
-                        setEquippedSuitId(null);
-                      }}
-                      className="px-2 py-1.5 rounded-md text-[11.5px] font-medium text-[#ffd9a0] bg-white/10 hover:bg-white/20 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <X size={12} /> Exit Suit
-                    </button>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (document.pointerLockElement) document.exitPointerLock?.();
-                    setMusicOpen((o) => !o);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-md text-[11.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                    vinylActive ? 'text-[#f2d6a8] bg-white/15' : 'text-[#d6d0c4] hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  <Disc3 size={13} /> Music
-                </button>
-
-                <div className="w-[1px] h-5 bg-white/15 shrink-0" />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playSwitchClick();
-                    const nextOn = !anyLightOn;
-                    setRoomLightOn(nextOn);
-                    setDeskLampOn(nextOn);
-                    setNightLampOn(nextOn);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-md text-[11.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                    anyLightOn ? 'text-[#f2d6a8] bg-white/10' : 'text-[#9e988e] hover:text-white'
-                  }`}
-                  title="Toggle all bedroom lights"
-                >
-                  <Lamp size={13} /> {anyLightOn ? 'Lights On' : 'Lights Off'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleMute}
-                  className="px-2 py-1.5 rounded-md text-[11.5px] font-medium text-[#d6d0c4] hover:text-white hover:bg-white/10 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Toggle sound"
-                >
-                  {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                </button>
-              </div>
-            )}
-          </div>
         </>
       )}
 

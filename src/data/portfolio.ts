@@ -57,15 +57,19 @@ export const PORTFOLIO_PROFILE = {
       detail: 'CGPA: 7.62 / 10',
     },
   ],
+  certifications: [
+    'Web Development using Python Django — IPCS Global',
+    'Front-End Development Internship Certification — White Track Technologies',
+  ],
   interests: [
     'Full-stack web development (MERN)',
     'AI & RAG applications with LLMs',
-    'REST APIs & backend architecture',
-    'UI design with React & Tailwind CSS',
+    'REST APIs & backend development',
+    'Clean UI with React & Tailwind CSS',
   ],
   quickFacts: [
     { label: 'Location', value: 'Trivandrum, IN' },
-    { label: 'Education', value: 'Diploma in CS (7.62)' },
+    { label: 'Education', value: 'Diploma in CE (7.62)' },
     { label: 'Core Stack', value: 'MERN & Python' },
     { label: 'Focus', value: 'Full-Stack & AI' },
   ],
@@ -155,51 +159,36 @@ export const PORTFOLIO_EXPERIENCE: ExperienceItem[] = [
     ],
     stack: ['HTML5', 'CSS3', 'Bootstrap'],
   },
-  {
-    id: 'exp-3',
-    period: '2023 – 2025',
-    role: 'Diploma in Computer Engineering (CGPA: 7.62 / 10)',
-    company: 'MGM Polytechnic College',
-    location: 'Kilimanoor, Trivandrum, Kerala, India',
-    summary:
-      'Completed Diploma in Computer Engineering alongside practical web development certifications.',
-    achievements: [
-      'Certification: Web Development using Python Django — IPCS Global.',
-      'Certification: Front-End Development Internship Certification — White Track Technologies.',
-    ],
-    stack: ['JavaScript', 'Python', 'React.js', 'Node.js', 'MongoDB'],
-  },
 ];
 
 export const PORTFOLIO_SKILLS: SkillGroup[] = [
   {
-    category: 'Programming & Frontend',
-    description: 'Building responsive, clean user interfaces and client applications.',
+    category: 'Programming Languages & Frontend',
+    description: 'Core languages and frontend tools used across projects and internships.',
     skills: [
-      { name: 'JavaScript', level: 88, note: 'ES6+, async flows, DOM & APIs' },
-      { name: 'Python', level: 85, note: 'RAG pipelines, Streamlit, Django' },
-      { name: 'React.js', level: 88, note: 'Dashboards, hooks, component architecture' },
-      { name: 'Tailwind CSS & Bootstrap', level: 86, note: 'Responsive layouts & styling' },
+      { name: 'JavaScript', level: 88, note: 'Frontend & Node.js backend' },
+      { name: 'Python', level: 85, note: 'RAG pipelines, Streamlit & Django' },
+      { name: 'React.js', level: 88, note: 'Interactive dashboards & SPAs' },
+      { name: 'Tailwind CSS', level: 86, note: 'Responsive UI styling' },
     ],
   },
   {
     category: 'Backend & Database',
-    description: 'RESTful services, authentication, and data persistence.',
+    description: 'Server-side APIs, authentication, and MongoDB storage.',
     skills: [
-      { name: 'Node.js', level: 85, note: 'Backend services & server tooling' },
-      { name: 'Express.js', level: 85, note: 'REST APIs, middleware, JWT auth' },
-      { name: 'MongoDB', level: 84, note: 'Schema design & persistence' },
-      { name: 'Python Django', level: 76, note: 'Web development certification (IPCS Global)' },
+      { name: 'Node.js', level: 85, note: 'Server-side JavaScript' },
+      { name: 'Express.js', level: 85, note: 'REST APIs & JWT authentication' },
+      { name: 'MongoDB', level: 84, note: 'Application data storage' },
     ],
   },
   {
-    category: 'AI & Developer Tools',
-    description: 'LLM integration, vector search, and everyday engineering workflow.',
+    category: 'Tools & Platforms',
+    description: 'Version control, design, and AI tools used daily.',
     skills: [
-      { name: 'Groq LLM API & ChromaDB', level: 84, note: 'RAG, embeddings, prompt safeguards' },
-      { name: 'Git & GitHub', level: 88, note: 'Version control & collaboration' },
-      { name: 'VS Code & Figma', level: 86, note: 'Development & UI prototyping' },
-      { name: 'Claude & Google Antigravity', level: 86, note: 'AI-assisted development & workflows' },
+      { name: 'Git & GitHub', level: 88, note: 'Version control & repos' },
+      { name: 'VS Code', level: 90, note: 'Primary code editor' },
+      { name: 'Figma', level: 80, note: 'Interface layouts & prototyping' },
+      { name: 'Claude & Google Antigravity', level: 86, note: 'AI-assisted learning & development' },
     ],
   },
 ];
