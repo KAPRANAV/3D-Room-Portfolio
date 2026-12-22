@@ -772,22 +772,16 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   hallSign.position.set(-1.75, 2.75, LAB_MIN_Z + 0.05);
   group.add(hallSign);
 
-  // Clean center area in Lab (illuminated from overhead)
-  const holoConsoleLight = new THREE.PointLight(0x9ce2ff, 2.2, 10.0, 1.4);
-  holoConsoleLight.position.set(0, 3.4, 8.6);
+  // Consolidated Hall-of-Armor lighting (2 PointLights instead of 6 to keep PBR shaders fast)
+  const holoConsoleLight = new THREE.PointLight(0xb8e6ff, 4.2, 14.0, 1.25);
+  holoConsoleLight.position.set(0, 3.6, 6.8);
   group.add(holoConsoleLight);
   labLights.push(holoConsoleLight);
 
-  [
-    [-1.75, 3.6, 5.2, 0x9ce2ff, 2.6, 11],
-    [2.4, 3.6, 6.2, 0xd8ebff, 2.0, 11],
-    [0, 3.8, 11.4, 0x9cdcff, 2.4, 12],
-  ].forEach(([lx, ly, lz, color, intensity, dist]) => {
-    const pt = new THREE.PointLight(color, intensity, dist, 1.35);
-    pt.position.set(lx, ly, lz);
-    group.add(pt);
-    labLights.push(pt);
-  });
+  const labBackLight = new THREE.PointLight(0xd8ecff, 4.0, 14.0, 1.25);
+  labBackLight.position.set(0, 3.5, 10.6);
+  group.add(labBackLight);
+  labLights.push(labBackLight);
 
   // =========================================================================
   // 3. HALL OF ARMOR — 6 SCULPTED SUITS WITH UNIQUE TECH, POWERS & TECHNIQUES
@@ -876,13 +870,7 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     colliders.push({ minX: bx - 0.85, maxX: bx + 0.85, minZ: bz - 0.85, maxZ: bz + 0.85 });
   });
 
-  // 2 shared Hall-of-Armor bay fill lights (instead of 6 individual PointLights)
-  [-3.2, 3.2].forEach((lx) => {
-    const bayFill = new THREE.PointLight(0xf2f7ff, 3.2, 10.5, 1.25);
-    bayFill.position.set(lx, 2.75, 8.5);
-    group.add(bayFill);
-    labLights.push(bayFill);
-  });
+  // Armor bays are illuminated by the 2 shared overhead lab lights + RoomEnvironment PMREM
 
   // =========================================================================
   // 4. MASSIVE 160M REALISTIC AEROSPACE TESTING DOME (CLEAN & UNOBSTRUCTED)
@@ -1039,8 +1027,7 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   domeLights.push({ light: domeHighBayLight, baseIntensity: 0.62 });
 
   [
-    [0, 56.0, -18, 0xa8c4e0, 2.4, 190],
-    [0, 32.0, 28, 0xc2b8ac, 1.9, 165],
+    [0, 56.0, -18, 0xb8cee4, 3.2, 220],
   ].forEach(([lx, ly, lz, color, intensity, dist]) => {
     const l = new THREE.PointLight(color, intensity, dist, 0.72);
     l.position.set(lx, ly, lz);

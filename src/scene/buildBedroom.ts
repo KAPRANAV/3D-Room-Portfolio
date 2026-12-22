@@ -1120,9 +1120,9 @@ export function buildBedroomScene(
   }
   deskGroup.add(mugGroup);
 
+  // Kept unattached to deskGroup to reduce global PointLight shader count (deskLampLight lights the desk area)
   const screenLight = new THREE.PointLight(0x76b8e0, 1.15, 3.8, 2);
   screenLight.position.set(-0.1, deskTopY + 0.38, 0.26);
-  deskGroup.add(screenLight);
 
   scene.add(deskGroup);
   colliders.push({ minX: -1.26, maxX: 1.06, minZ: deskZ - 0.44, maxZ: deskZ + 0.44 });

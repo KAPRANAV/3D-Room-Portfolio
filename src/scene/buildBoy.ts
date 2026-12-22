@@ -325,9 +325,9 @@ export function buildSuitUpStage(
   outerRing.visible = false;
   root.add(outerRing);
 
+  // Consolidated into a single stageLight (reused during landing flash) to reduce global PointLight shader cost
   const impactLight = new THREE.PointLight(0x5eeaff, 0, 12.0, 1.4);
   impactLight.position.set(0.18, 0.35, 0.25);
-  root.add(impactLight);
 
   // Glowing ground impact scorch/energy ring + radial fracture lines right under the fist
   const craterMat = new THREE.MeshBasicMaterial({
@@ -410,7 +410,6 @@ export function buildSuitUpStage(
 
   const rimLight = new THREE.PointLight(0x5eeaff, 0, 8.5, 1.4);
   rimLight.position.set(-0.7, 2.0, -1.4);
-  root.add(rimLight);
 
   let activeSpec: SuitSpec | null = null;
   let activeArmor: ReturnType<typeof buildArmoredSuit> | null = null;

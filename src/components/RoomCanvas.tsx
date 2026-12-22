@@ -150,7 +150,7 @@ interface ContinuousBeam {
   dispose: () => void;
 }
 
-function createContinuousBeam(parent: THREE.Object3D): ContinuousBeam {
+function createContinuousBeam(parent: THREE.Object3D, withLight = true): ContinuousBeam {
   const group = new THREE.Group();
   const unitGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
   unitGeo.translate(0, 0.5, 0);
@@ -192,8 +192,9 @@ function createContinuousBeam(parent: THREE.Object3D): ContinuousBeam {
     depthWrite: false,
   });
   const impactSphere = new THREE.Mesh(impactGeo, impactMat);
-  const impactLight = new THREE.PointLight(0x5eeaff, 6.0, 14.0, 2);
-  group.add(impactSphere, impactLight);
+  const impactLight = new THREE.PointLight(0x5eeaff, 0, 14.0, 2);
+  group.add(impactSphere);
+  if (withLight) group.add(impactLight);
   group.visible = false;
   parent.add(group);
 
@@ -526,7 +527,7 @@ export function RoomCanvas({
     renderer.toneMappingExposure = 1.08;
     renderer.setPixelRatio(currentPixelRatio);
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setSize(width, height);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -694,9 +695,9 @@ export function RoomCanvas({
     const fxGroup = new THREE.Group();
     scene.add(fxGroup);
 
-    const beamRight = createContinuousBeam(fxGroup);
-    const beamLeft = createContinuousBeam(fxGroup);
-    const unibeam = createContinuousBeam(fxGroup);
+    const beamRight = createContinuousBeam(fxGroup, true);
+    const beamLeft = createContinuousBeam(fxGroup, false);
+    const unibeam = createContinuousBeam(fxGroup, false);
 
     // Twin rotating helix coil lines spiraling down the MK-VII Helix Unibeam!
     const helixGeoA = new THREE.BufferGeometry();

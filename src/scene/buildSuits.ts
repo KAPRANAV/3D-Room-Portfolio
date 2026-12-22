@@ -490,27 +490,25 @@ export function buildArmoredSuit(
   const sSet = texSuite.createPanelSet(spec.secondary, maxAniso);
 
   const primaryMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: pSet.map,
       bumpMap: pSet.bumpMap,
       bumpScale: 0.015,
       roughnessMap: pSet.roughnessMap,
-      roughness: spec.roughness,
+      roughness: Math.max(0.14, spec.roughness - 0.04),
       metalness: spec.metalness,
-      clearcoat: spec.clearcoat,
-      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.25,
     })
   );
   const secondaryMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: sSet.map,
       bumpMap: sSet.bumpMap,
       bumpScale: 0.012,
       roughnessMap: sSet.roughnessMap,
-      roughness: Math.max(0.11, spec.roughness - 0.04),
+      roughness: Math.max(0.11, spec.roughness - 0.06),
       metalness: Math.min(0.99, spec.metalness + 0.03),
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.3,
     })
   );
   const darkCarbonMat = track(
@@ -1106,29 +1104,27 @@ export function buildFirstPersonHands(
   texCache.set(ARMOR_SUITS[0].secondary, sSet.map);
 
   const primaryMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: pSet.map,
       bumpMap: pSet.bumpMap,
       bumpScale: 0.014,
       roughnessMap: pSet.roughnessMap,
-      roughness: 0.2,
+      roughness: 0.16,
       metalness: 0.93,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.25,
       transparent: true,
       opacity: 1.0,
     })
   );
   const secondaryMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: sSet.map,
       bumpMap: sSet.bumpMap,
       bumpScale: 0.012,
       roughnessMap: sSet.roughnessMap,
-      roughness: 0.16,
+      roughness: 0.14,
       metalness: 0.96,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.3,
       transparent: true,
       opacity: 1.0,
     })
@@ -1429,14 +1425,11 @@ export function buildFirstPersonHands(
     setStealthCloak(false);
     primaryMat.map = getMap(spec.primary);
     primaryMat.metalness = spec.metalness;
-    primaryMat.roughness = spec.roughness;
-    primaryMat.clearcoat = spec.clearcoat;
-    primaryMat.needsUpdate = true;
+    primaryMat.roughness = Math.max(0.14, spec.roughness - 0.04);
 
     secondaryMat.map = getMap(spec.secondary);
     secondaryMat.metalness = Math.min(0.99, spec.metalness + 0.03);
-    secondaryMat.roughness = Math.max(0.11, spec.roughness - 0.04);
-    secondaryMat.needsUpdate = true;
+    secondaryMat.roughness = Math.max(0.11, spec.roughness - 0.06);
 
     carbonMat.color.setHex(spec.accent);
     left.repulsorMat.emissive.setHex(spec.reactor);

@@ -183,10 +183,8 @@ export function buildWeatherSky(): WeatherSkyRefs {
   rainLines.visible = false;
   group.add(rainLines);
 
-  // Thunderstorm Lightning Bolts + Sky Flash Light
-  const thunderLight = new THREE.PointLight(0xd4ebff, 0, 95, 1.1);
-  thunderLight.position.set(-22, 14, -2);
-  group.add(thunderLight);
+  // Thunderstorm Lightning Bolts (pulses hemiLight instead of adding a global PointLight to every shader)
+  const labBgColor = new THREE.Color(0x090d14);
 
   const boltMat = track(
     new THREE.LineBasicMaterial({
@@ -271,8 +269,7 @@ export function buildWeatherSky(): WeatherSkyRefs {
   ) => {
     group.visible = !inLabOrArena;
     if (inLabOrArena) {
-      thunderLight.intensity = 0;
-      scene.background = new THREE.Color(0x090d14);
+      scene.background = labBgColor;
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.setHex(0x090d14);
         scene.fog.density = 0.0005; // Crystal clear inside Armor Lab & Training Room
@@ -405,10 +402,9 @@ export function buildWeatherSky(): WeatherSkyRefs {
       const flicker = Math.sin(lightningLife * 95) > -0.2 ? 1 : 0.2;
       boltLine.visible = true;
       boltMat.opacity = (lightningLife / 0.28) * flicker;
-      thunderLight.intensity = 18 * (lightningLife / 0.28) * flicker;
+      hemiLight.intensity += 0.9 * (lightningLife / 0.28) * flicker;
     } else {
       boltLine.visible = false;
-      thunderLight.intensity = 0;
     }
 
     // Sakura Petals
