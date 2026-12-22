@@ -2450,8 +2450,13 @@ export function RoomCanvas({
 
       // 7. Ambient Room Animations & Zone-Based Shadow/Diorama Culling
       const inDeepArena = playerPos.z > 24.0;
+      // NEVER toggle sunLight.castShadow at runtime (that changes NUM_DIR_LIGHT_SHADOWS and recompiles every PBR shader!).
+      // Instead freeze shadow-map redraws inside the dome for zero recompiles AND zero shadow-pass cost.
       if (!isSoftwareGl) {
-        sceneRefs.sunLight.castShadow = !inDeepArena;
+        const wantShadowUpdate = !inDeepArena;
+        if (renderer.shadowMap.autoUpdate !== wantShadowUpdate) {
+          renderer.shadowMap.autoUpdate = wantShadowUpdate;
+        }
       }
       sceneRefs.villageGroup.visible = !inDeepArena;
       // Hide training dome exterior while inside the bedroom so only the Japanese mountain village is visible through the window.

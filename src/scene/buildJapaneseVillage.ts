@@ -821,19 +821,21 @@ export function buildJapaneseVillage(maxAniso: number): JapaneseVillageRefs {
       metalness: 0.16,
     })
   );
-  const plasterMat = track(new THREE.MeshStandardMaterial({ color: 0xefe7d8, roughness: 0.92 }));
+  const plasterMat = track(new THREE.MeshStandardMaterial({ color: 0xf0e7d6, roughness: 0.92 }));
   const yakisugiTex = track(createYakisugiTexture(maxAniso));
   const yakisugiMat = track(new THREE.MeshStandardMaterial({ map: yakisugiTex, roughness: 0.86 }));
+  const norenIndigoMat = track(new THREE.MeshStandardMaterial({ color: 0x263854, roughness: 0.9, side: THREE.DoubleSide }));
+  const norenCrimsonMat = track(new THREE.MeshStandardMaterial({ color: 0x8d2b24, roughness: 0.9, side: THREE.DoubleSide }));
   const chochinMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xffd2a8,
       emissive: 0xff6b2b,
-      emissiveIntensity: 1.8,
+      emissiveIntensity: 1.85,
       roughness: 0.4,
     })
   );
   cottageWindowMats.push(chochinMat);
-  const houseRoofGeo = track(createCurvedRoofGeometry(2.58, 1.32, 4));
+  const houseRoofGeo = track(createCurvedRoofGeometry(2.62, 1.38, 4));
   const shojiTex = track(createShojiTexture(maxAniso));
   const villageSmoke: THREE.Mesh[] = [];
 
@@ -843,50 +845,90 @@ export function buildJapaneseVillage(maxAniso: number): JapaneseVillageRefs {
     hg.rotation.y = rotY;
     hg.scale.setScalar(scale);
 
-    const base = new THREE.Mesh(track(new THREE.BoxGeometry(3.05, 0.44, 2.35)), rockMat);
-    base.position.y = 0.22;
+    // Stacked river-stone foundation with stepped front entry stone
+    const base = new THREE.Mesh(track(new THREE.BoxGeometry(3.08, 0.46, 2.38)), rockMat);
+    base.position.y = 0.23;
     hg.add(base);
+    const entryStone = new THREE.Mesh(track(new THREE.BoxGeometry(1.15, 0.24, 0.48)), rockMat);
+    entryStone.position.set(0, 0.12, 1.48);
+    hg.add(entryStone);
 
-    // Traditional wooden engawa veranda along the front
-    const engawa = new THREE.Mesh(track(new THREE.BoxGeometry(3.0, 0.12, 0.48)), darkTimberMat);
-    engawa.position.set(0, 0.46, 1.24);
+    // Traditional wooden engawa veranda with corner deck posts
+    const engawa = new THREE.Mesh(track(new THREE.BoxGeometry(3.06, 0.12, 0.52)), darkTimberMat);
+    engawa.position.set(0, 0.48, 1.24);
     hg.add(engawa);
+    [-1.42, 1.42].forEach((px) => {
+      const vp = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 1.35, 0.09)), darkTimberMat);
+      vp.position.set(px, 1.2, 1.42);
+      hg.add(vp);
+    });
 
     // Lower yakisugi charred-cedar siding + upper cream shikkui plaster
     const lowerBody = new THREE.Mesh(track(new THREE.BoxGeometry(2.82, 0.68, 2.12)), yakisugiMat);
-    lowerBody.position.y = 0.76;
+    lowerBody.position.y = 0.78;
     hg.add(lowerBody);
-    const body = new THREE.Mesh(track(new THREE.BoxGeometry(2.8, 0.88, 2.1)), plasterMat);
-    body.position.y = 1.52;
+    const body = new THREE.Mesh(track(new THREE.BoxGeometry(2.8, 0.9, 2.1)), plasterMat);
+    body.position.y = 1.54;
     hg.add(body);
 
+    // Horizontal lintel beam & structural timber frame
+    const lintel = new THREE.Mesh(track(new THREE.BoxGeometry(2.96, 0.1, 2.24)), darkTimberMat);
+    lintel.position.y = 1.96;
+    hg.add(lintel);
     [
       [-1.41, -1.06],
       [1.41, -1.06],
       [-1.41, 1.06],
       [1.41, 1.06],
+      [0, 1.06],
+      [0, -1.06],
     ].forEach(([tx, tz]) => {
-      const post = new THREE.Mesh(track(new THREE.BoxGeometry(0.12, 1.58, 0.12)), darkTimberMat);
-      post.position.set(tx, 1.18, tz);
+      const post = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 1.6, 0.11)), darkTimberMat);
+      post.position.set(tx, 1.2, tz);
       hg.add(post);
     });
 
-    // Curved upturned kawara tiled roof (sori)
+    // Exposed wooden roof rafters (taruki) tucked beneath the front & back eaves
+    for (let ri = -5; ri <= 5; ri++) {
+      const rafter = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.06, 2.75)), darkTimberMat);
+      rafter.position.set(ri * 0.28, 1.99, 0.06);
+      hg.add(rafter);
+    }
+
+    // Curved upturned kawara tiled roof (sori) with ridge & end caps (onigawara)
     const roof = new THREE.Mesh(houseRoofGeo, kawaraMat);
     roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.26, 1, 1.02);
-    roof.position.y = 2.52;
+    roof.scale.set(1.28, 1.0, 1.04);
+    roof.position.y = 2.55;
     hg.add(roof);
 
-    const ridge = new THREE.Mesh(track(new THREE.BoxGeometry(1.72, 0.18, 0.24)), darkTimberMat);
-    ridge.position.y = 3.16;
+    const ridge = new THREE.Mesh(track(new THREE.BoxGeometry(1.76, 0.2, 0.26)), darkTimberMat);
+    ridge.position.y = 3.22;
     hg.add(ridge);
+    [-0.92, 0.92].forEach((ox) => {
+      const cap = new THREE.Mesh(track(new THREE.BoxGeometry(0.18, 0.34, 0.3)), rockMat);
+      cap.position.set(ox, 3.28, 0);
+      hg.add(cap);
+    });
 
-    // Hanging glowing red/amber paper chōchin lantern beneath the front eave
-    const lantern = new THREE.Mesh(track(new THREE.SphereGeometry(0.11, 8, 6)), chochinMat);
-    lantern.scale.set(0.85, 1.25, 0.85);
-    lantern.position.set(1.15, 1.72, 1.38);
-    hg.add(lantern);
+    // Traditional indigo/crimson noren split curtain above front doorway
+    const nMat = Math.abs(Math.round(cx)) % 2 === 0 ? norenIndigoMat : norenCrimsonMat;
+    [-0.24, 0.0, 0.24].forEach((nx) => {
+      const panel = new THREE.Mesh(track(new THREE.PlaneGeometry(0.21, 0.42)), nMat);
+      panel.position.set(nx, 1.66, 1.44);
+      hg.add(panel);
+    });
+
+    // Hanging glowing red/amber paper chōchin lanterns beneath the front eaves
+    [-1.12, 1.12].forEach((lx) => {
+      const lantern = new THREE.Mesh(track(new THREE.SphereGeometry(0.11, 10, 8)), chochinMat);
+      lantern.scale.set(0.84, 1.28, 0.84);
+      lantern.position.set(lx, 1.72, 1.44);
+      hg.add(lantern);
+      const capTop = new THREE.Mesh(track(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 8)), darkTimberMat);
+      capTop.position.set(lx, 1.86, 1.44);
+      hg.add(capTop);
+    });
 
     const shojiMat = track(
       new THREE.MeshStandardMaterial({
@@ -997,8 +1039,13 @@ export function buildJapaneseVillage(maxAniso: number): JapaneseVillageRefs {
   }
   clusterGeo.computeVertexNormals();
 
-  const trunkGeo = track(new THREE.CylinderGeometry(0.11, 0.22, 1.6, 8));
-  const branchGeo = track(new THREE.CylinderGeometry(0.05, 0.095, 0.95, 6));
+  const trunkGeo = track(new THREE.CylinderGeometry(0.09, 0.25, 1.7, 9));
+  const rootFlareGeo = track(new THREE.CylinderGeometry(0.18, 0.34, 0.38, 7));
+  const branchGeo = track(new THREE.CylinderGeometry(0.04, 0.09, 1.05, 7));
+
+  const sakuraLightMat = track(new THREE.MeshStandardMaterial({ color: 0xffe4ec, map: sakuraTex.map, bumpMap: sakuraTex.bumpMap, bumpScale: 0.045, roughness: 0.84 }));
+  const mapleGoldMat = track(new THREE.MeshStandardMaterial({ color: 0xffb35c, map: mapleTex.map, bumpMap: mapleTex.bumpMap, bumpScale: 0.045, roughness: 0.84 }));
+  const pineLightMat = track(new THREE.MeshStandardMaterial({ color: 0x42704a, map: pineTex.map, bumpMap: pineTex.bumpMap, bumpScale: 0.045, roughness: 0.88 }));
 
   interface WindTree {
     canopy: THREE.Group;
@@ -1043,44 +1090,54 @@ export function buildJapaneseVillage(maxAniso: number): JapaneseVillageRefs {
     tg.scale.setScalar(s);
 
     const trunk = new THREE.Mesh(trunkGeo, barkMat);
-    trunk.position.y = 0.78;
+    trunk.position.y = 0.82;
     trunk.rotation.z = ((i % 3) - 1) * 0.06;
     tg.add(trunk);
+    const flare = new THREE.Mesh(rootFlareGeo, barkMat);
+    flare.position.y = 0.14;
+    tg.add(flare);
 
     const canopy = new THREE.Group();
-    canopy.position.y = 1.38;
+    canopy.position.y = 1.42;
     tg.add(canopy);
 
     const fMat = kind === 'sakura' ? sakuraMat : kind === 'maple' ? mapleMat : pineMat;
+    const fTopMat = kind === 'sakura' ? sakuraLightMat : kind === 'maple' ? mapleGoldMat : pineLightMat;
 
     if (kind === 'pine') {
       [
-        [0, 0.45, 0, 1.38, 0.62, 1.38],
-        [0.12, 1.05, -0.08, 1.08, 0.58, 1.08],
-        [-0.08, 1.62, 0.08, 0.8, 0.55, 0.8],
-        [0, 2.1, 0, 0.5, 0.5, 0.5],
-      ].forEach(([cx, cy, cz, sx, sy, sz]) => {
-        const cl = new THREE.Mesh(clusterGeo, fMat);
-        cl.position.set(cx, cy, cz);
-        cl.scale.set(sx, sy, sz);
+        [0, 0.36, 0, 1.45, 0.56, 1.42, fMat],
+        [0.14, 0.88, -0.08, 1.22, 0.54, 1.18, fMat],
+        [-0.1, 1.38, 0.1, 0.96, 0.52, 0.96, fTopMat],
+        [0.06, 1.85, -0.05, 0.72, 0.5, 0.72, fTopMat],
+        [0, 2.26, 0, 0.44, 0.46, 0.44, fTopMat],
+      ].forEach(([cx, cy, cz, sx, sy, sz, m]) => {
+        const cl = new THREE.Mesh(clusterGeo, m as THREE.Material);
+        cl.position.set(cx as number, cy as number, cz as number);
+        cl.scale.set(sx as number, sy as number, sz as number);
         canopy.add(cl);
       });
     } else {
-      [0, 2.1, 4.2].forEach((ba, bi) => {
+      [0, 1.55, 3.15, 4.75].forEach((ba, bi) => {
         const br = new THREE.Mesh(branchGeo, barkMat);
-        br.position.set(Math.cos(ba) * 0.28, 0.22, Math.sin(ba) * 0.28);
-        br.rotation.z = -Math.cos(ba) * 0.55;
-        br.rotation.x = Math.sin(ba) * 0.55;
+        br.position.set(Math.cos(ba) * 0.32, 0.28, Math.sin(ba) * 0.32);
+        br.rotation.z = -Math.cos(ba) * 0.58;
+        br.rotation.x = Math.sin(ba) * 0.58;
         canopy.add(br);
 
-        const cl = new THREE.Mesh(clusterGeo, fMat);
-        cl.position.set(Math.cos(ba) * 0.62, 0.68 + (bi % 2) * 0.18, Math.sin(ba) * 0.62);
-        cl.scale.set(0.95, 0.68, 0.95);
+        const cl = new THREE.Mesh(clusterGeo, bi % 2 === 0 ? fMat : fTopMat);
+        cl.position.set(Math.cos(ba) * 0.72, 0.72 + (bi % 2) * 0.22, Math.sin(ba) * 0.72);
+        cl.scale.set(0.86, 0.56, 0.84);
         canopy.add(cl);
+
+        const sub = new THREE.Mesh(clusterGeo, fTopMat);
+        sub.position.set(Math.cos(ba + 0.4) * 0.48, 0.98 + (bi % 2) * 0.12, Math.sin(ba + 0.4) * 0.48);
+        sub.scale.set(0.62, 0.45, 0.62);
+        canopy.add(sub);
       });
-      const topCl = new THREE.Mesh(clusterGeo, fMat);
-      topCl.position.set(0, 1.02, 0);
-      topCl.scale.set(1.12, 0.76, 1.12);
+      const topCl = new THREE.Mesh(clusterGeo, fTopMat);
+      topCl.position.set(0, 1.15, 0);
+      topCl.scale.set(1.05, 0.62, 1.02);
       canopy.add(topCl);
     }
 
@@ -1222,19 +1279,25 @@ export function buildJapaneseVillage(maxAniso: number): JapaneseVillageRefs {
       sg.add(pf);
     });
 
-    // Head pivot for grazing dip animation
+    // Rounded organic sheep head pivot for natural grazing dip
     const headPivot = new THREE.Group();
     headPivot.position.set(0.32, 0.48, 0);
-    const head = new THREE.Mesh(track(new THREE.BoxGeometry(0.22, 0.18, 0.16)), darkFaceMat);
-    head.position.set(0.1, -0.02, 0);
+    const head = new THREE.Mesh(track(new THREE.SphereGeometry(0.115, 10, 8)), darkFaceMat);
+    head.scale.set(1.22, 0.92, 0.85);
+    head.position.set(0.11, -0.02, 0);
     headPivot.add(head);
-    const crown = new THREE.Mesh(track(new THREE.SphereGeometry(0.1, 8, 6)), fm);
+    const muzzle = new THREE.Mesh(track(new THREE.SphereGeometry(0.068, 8, 6)), darkFaceMat);
+    muzzle.position.set(0.22, -0.05, 0);
+    headPivot.add(muzzle);
+    const crown = new THREE.Mesh(track(new THREE.SphereGeometry(0.105, 8, 6)), fm);
+    crown.scale.set(1.05, 0.78, 0.95);
     crown.position.set(0.05, 0.08, 0);
     headPivot.add(crown);
     [-0.1, 0.1].forEach((ez) => {
-      const ear = new THREE.Mesh(track(new THREE.BoxGeometry(0.04, 0.05, 0.1)), darkFaceMat);
-      ear.position.set(0.04, 0.02, ez);
-      ear.rotation.x = ez > 0 ? 0.35 : -0.35;
+      const ear = new THREE.Mesh(track(new THREE.SphereGeometry(0.048, 6, 5)), darkFaceMat);
+      ear.scale.set(0.75, 0.45, 1.65);
+      ear.position.set(0.04, 0.01, ez);
+      ear.rotation.x = ez > 0 ? 0.42 : -0.42;
       headPivot.add(ear);
     });
     sg.add(headPivot);
@@ -1296,41 +1359,42 @@ export function buildJapaneseVillage(maxAniso: number): JapaneseVillageRefs {
     cg.position.set(hx, getGroundHeight(hx, hz), hz);
     const cm = brown ? brownCowMat : holsteinMat;
 
-    // Barrel body
-    const body = new THREE.Mesh(track(new THREE.BoxGeometry(1.18, 0.66, 0.58)), cm);
-    body.position.set(0, 0.9, 0);
-    cg.add(body);
+    // Sculpted anatomical cow barrel torso (capsule + rounded shoulders & hindquarters)
+    const torso = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.31, 0.72, 8, 14)), cm);
+    torso.rotation.z = Math.PI / 2;
+    torso.scale.set(1.0, 1.0, 0.94);
+    torso.position.set(0, 0.9, 0);
+    cg.add(torso);
 
-    const shoulders = new THREE.Mesh(track(new THREE.SphereGeometry(0.32, 10, 8)), cm);
-    shoulders.position.set(0.42, 0.9, 0);
-    shoulders.scale.set(0.95, 1.0, 0.92);
-    cg.add(shoulders);
+    const belly = new THREE.Mesh(track(new THREE.SphereGeometry(0.31, 10, 8)), cm);
+    belly.position.set(-0.02, 0.82, 0);
+    belly.scale.set(1.45, 0.82, 0.92);
+    cg.add(belly);
 
-    const rump = new THREE.Mesh(track(new THREE.SphereGeometry(0.31, 10, 8)), cm);
-    rump.position.set(-0.46, 0.9, 0);
-    rump.scale.set(0.9, 0.98, 0.92);
-    cg.add(rump);
-
-    // Head pivot (grazes down toward grass)
+    // Sculpted head pivot with curved neck, rounded cheeks, soft pink muzzle & horns
     const headPivot = new THREE.Group();
-    headPivot.position.set(0.62, 1.02, 0);
-    const neck = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.34, 0.32)), cm);
-    neck.position.set(0.1, -0.04, 0);
-    neck.rotation.z = -0.25;
+    headPivot.position.set(0.58, 1.02, 0);
+    const neck = new THREE.Mesh(track(new THREE.CylinderGeometry(0.16, 0.23, 0.42, 10)), cm);
+    neck.position.set(0.12, -0.02, 0);
+    neck.rotation.z = -0.82;
     headPivot.add(neck);
-    const head = new THREE.Mesh(track(new THREE.BoxGeometry(0.4, 0.3, 0.28)), cm);
-    head.position.set(0.3, 0.04, 0);
+    const head = new THREE.Mesh(track(new THREE.SphereGeometry(0.2, 12, 10)), cm);
+    head.scale.set(1.26, 0.92, 0.88);
+    head.position.set(0.32, 0.06, 0);
     headPivot.add(head);
-    const snout = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.16, 0.24)), muzzleMat);
-    snout.position.set(0.51, -0.02, 0);
+    const snout = new THREE.Mesh(track(new THREE.SphereGeometry(0.115, 10, 8)), muzzleMat);
+    snout.scale.set(0.95, 0.78, 1.05);
+    snout.position.set(0.52, -0.01, 0);
     headPivot.add(snout);
-    [-0.1, 0.1].forEach((hzOff) => {
-      const horn = new THREE.Mesh(track(new THREE.ConeGeometry(0.028, 0.14, 6)), hornMat);
-      horn.position.set(0.24, 0.23, hzOff);
-      horn.rotation.x = hzOff > 0 ? 0.55 : -0.55;
+    [-0.095, 0.095].forEach((hzOff) => {
+      const horn = new THREE.Mesh(track(new THREE.ConeGeometry(0.028, 0.16, 7)), hornMat);
+      horn.position.set(0.28, 0.23, hzOff);
+      horn.rotation.x = hzOff > 0 ? 0.62 : -0.62;
+      horn.rotation.z = -0.25;
       headPivot.add(horn);
-      const ear = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.06, 0.14)), cm);
-      ear.position.set(0.2, 0.12, hzOff * 1.9);
+      const ear = new THREE.Mesh(track(new THREE.SphereGeometry(0.065, 7, 6)), cm);
+      ear.scale.set(0.7, 0.45, 1.6);
+      ear.position.set(0.24, 0.13, hzOff * 2.0);
       headPivot.add(ear);
     });
     cg.add(headPivot);
