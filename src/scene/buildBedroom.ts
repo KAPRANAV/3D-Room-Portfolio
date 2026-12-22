@@ -12,10 +12,9 @@ import {
   type LightingMood,
 } from './textures';
 import type { WallpaperId } from '../data/portfolio';
-import { loadGltfWithRetry } from './loadGltfWithRetry';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildSciFiLab, type SciFiLabRefs } from './buildSciFiLab';
 import { buildWeatherSky } from './buildWeatherSky';
+import { buildJapaneseVillage } from './buildJapaneseVillage';
 
 export interface ColliderBox {
   minX: number;
@@ -218,10 +217,10 @@ export function buildBedroomScene(
   const matteBlackMat = track(new THREE.MeshStandardMaterial({ color: 0x1b1d21, roughness: 0.55, metalness: 0.25 }));
   const gunmetalMat = track(new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.34, metalness: 0.85 }));
   const brushedAluminumMat = track(
-    new THREE.MeshPhysicalMaterial({ color: 0xc2c6cc, roughness: 0.24, metalness: 0.92, anisotropy: 0.65 })
+    new THREE.MeshStandardMaterial({ color: 0xc2c6cc, roughness: 0.24, metalness: 0.92 })
   );
   const brushedBrassMat = track(
-    new THREE.MeshPhysicalMaterial({ color: 0xc9a35b, roughness: 0.26, metalness: 0.92, anisotropy: 0.5 })
+    new THREE.MeshStandardMaterial({ color: 0xc9a35b, roughness: 0.26, metalness: 0.92 })
   );
   const walnutMat = track(new THREE.MeshStandardMaterial({ map: walnutTex, roughness: 0.44, metalness: 0.04 }));
   const darkWalnutMat = track(new THREE.MeshStandardMaterial({ map: walnutTex, color: 0x8d6e56, roughness: 0.48, metalness: 0.04 }));
@@ -446,186 +445,16 @@ export function buildBedroomScene(
   scene.add(windowGroup);
 
   // =========================================================================
-  // --- 3D PINE FOREST & REAL DYNAMIC SKY / WEATHER OUTSIDE THE WINDOW ---
+  // --- JAPANESE MOUNTAIN VILLAGE & DYNAMIC SKY / WEATHER OUTSIDE WINDOW ---
   const villageGroup = new THREE.Group();
-  const villageSmoke: THREE.Mesh[] = [];
   const weatherSky = buildWeatherSky();
   disposables.push(weatherSky);
   villageGroup.add(weatherSky.group);
 
-  loadGltfWithRetry(
-    '/models/pine_forest_at_sunset.glb',
-    (gltf) => {
-      const forest = gltf.scene;
-      forest.updateMatrixWorld(true);
-      const rawBox = new THREE.Box3().setFromObject(forest);
-      const rawSize = new THREE.Vector3();
-      const rawCenter = new THREE.Vector3();
-      rawBox.getSize(rawSize);
-      rawBox.getCenter(rawCenter);
-
-      // Realistic forest scale (~0.52x -> 7-9m tall pines) seated on ground level right outside the window
-      const scale = 0.52;
-      const offsetX = -16.5 - rawCenter.x * scale;
-      const offsetY = -0.35;
-      const offsetZ = -3.0 - rawCenter.z * scale;
-      const rootTransform = new THREE.Matrix4()
-        .makeTranslation(offsetX, offsetY, offsetZ)
-        .scale(new THREE.Vector3(scale, scale, scale));
-
-      // Optimize: keep terrain grounded right outside window, cull trees out of rooms, and merge by material
-      const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
-      const tmpBox = new THREE.Box3();
-      const tmpSize = new THREE.Vector3();
-      const tmpCenter = new THREE.Vector3();
-
-      const filterTerrainTriangles = (geo: THREE.BufferGeometry): THREE.BufferGeometry | null => {
-        const pos = geo.attributes.position as THREE.BufferAttribute;
-        const norm = geo.attributes.normal as THREE.BufferAttribute | undefined;
-        const uv = geo.attributes.uv as THREE.BufferAttribute | undefined;
-        const keepPos: number[] = [];
-        const keepNorm: number[] = [];
-        const keepUv: number[] = [];
-
-        for (let i = 0; i + 2 < pos.count; i += 3) {
-          const x0 = pos.getX(i), z0 = pos.getZ(i);
-          const x1 = pos.getX(i + 1), z1 = pos.getZ(i + 1);
-          const x2 = pos.getX(i + 2), z2 = pos.getZ(i + 2);
-          const maxX = Math.max(x0, x1, x2);
-          const minX = Math.min(x0, x1, x2);
-          const maxZ = Math.max(z0, z1, z2);
-          const minZ = Math.min(z0, z1, z2);
-
-          // Exclude bedroom, Armor Lab, Training Dome, and far-off triangles (keep >=1m clear of house wall)
-          if (maxX > -5.2) continue;
-          if (maxZ > 12.5) continue;
-          if (maxX > -7.5 && maxZ > 2.5) continue;
-          if (minX < -72 || minZ < -42) continue;
-
-          for (let k = 0; k < 3; k++) {
-            const idx = i + k;
-            keepPos.push(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
-            if (norm) keepNorm.push(norm.getX(idx), norm.getY(idx), norm.getZ(idx));
-            if (uv) keepUv.push(uv.getX(idx), uv.getY(idx));
-          }
-        }
-        if (keepPos.length === 0) return null;
-        const out = new THREE.BufferGeometry();
-        out.setAttribute('position', new THREE.Float32BufferAttribute(keepPos, 3));
-        if (keepNorm.length > 0) out.setAttribute('normal', new THREE.Float32BufferAttribute(keepNorm, 3));
-        if (keepUv.length > 0) out.setAttribute('uv', new THREE.Float32BufferAttribute(keepUv, 2));
-        return out;
-      };
-
-      const toFloat32Attr = (
-        attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
-        itemSize: number
-      ): THREE.Float32BufferAttribute => {
-        const count = attr.count;
-        const arr = new Float32Array(count * itemSize);
-        for (let i = 0; i < count; i++) {
-          arr[i * itemSize] = attr.getX(i);
-          if (itemSize >= 2) arr[i * itemSize + 1] = attr.getY(i);
-          if (itemSize >= 3) arr[i * itemSize + 2] = attr.getZ(i);
-          if (itemSize >= 4) arr[i * itemSize + 3] = attr.getW(i);
-        }
-        return new THREE.Float32BufferAttribute(arr, itemSize);
-      };
-
-      forest.traverse((obj) => {
-        if (!(obj as THREE.Mesh).isMesh) return;
-        const m = obj as THREE.Mesh;
-        const mat = Array.isArray(m.material) ? m.material[0] : m.material;
-        if (!mat || !m.geometry) return;
-
-        const worldMat = new THREE.Matrix4().multiplyMatrices(rootTransform, m.matrixWorld);
-        m.geometry.computeBoundingBox();
-        if (!m.geometry.boundingBox) return;
-        tmpBox.copy(m.geometry.boundingBox).applyMatrix4(worldMat);
-        if (
-          Number.isNaN(tmpBox.min.x) ||
-          Number.isNaN(tmpBox.min.y) ||
-          Number.isNaN(tmpBox.min.z) ||
-          Number.isNaN(tmpBox.max.x)
-        ) {
-          return;
-        }
-        tmpBox.getSize(tmpSize);
-        tmpBox.getCenter(tmpCenter);
-
-        const isLargeTerrain = tmpSize.x > 16 || tmpSize.z > 16;
-
-        if (!isLargeTerrain) {
-          // Keep all plants/trees/bushes well clear of house (x <= -8.2), Armor Lab, and Training Dome
-          if (tmpBox.max.x > -8.2) return;
-          if (tmpBox.max.z > 12.5) return;
-          if (tmpBox.max.x > -9.0 && tmpBox.max.z > 2.0) return;
-          if (tmpBox.min.x < -72 || Math.abs(tmpCenter.z) > 40) return;
-        }
-
-        const g = m.geometry.clone();
-        const keep = new Set(['position', 'normal', 'uv']);
-        for (const attr of Object.keys(g.attributes)) {
-          if (!keep.has(attr)) g.deleteAttribute(attr);
-        }
-        if (g.attributes.position) g.setAttribute('position', toFloat32Attr(g.attributes.position, 3));
-        if (g.attributes.normal) g.setAttribute('normal', toFloat32Attr(g.attributes.normal, 3));
-        if (g.attributes.uv) g.setAttribute('uv', toFloat32Attr(g.attributes.uv, 2));
-        g.applyMatrix4(worldMat);
-        const nonIdx = g.index ? g.toNonIndexed() : g;
-        if (g !== nonIdx) g.dispose();
-
-        let finalGeo: THREE.BufferGeometry | null = nonIdx;
-        if (isLargeTerrain) {
-          finalGeo = filterTerrainTriangles(nonIdx);
-          nonIdx.dispose();
-          if (!finalGeo) return;
-        }
-        finalGeo.computeBoundingSphere();
-        if (!finalGeo.boundingSphere || Number.isNaN(finalGeo.boundingSphere.radius)) {
-          finalGeo.dispose();
-          return;
-        }
-
-        const list = buckets.get(mat) ?? [];
-        list.push(finalGeo);
-        buckets.set(mat, list);
-      });
-
-      const texAniso = Math.min(4, maxAniso);
-      buckets.forEach((geos, mat) => {
-        const merged = mergeGeometries(geos, false);
-        geos.forEach((g) => g.dispose());
-        if (!merged) return;
-
-        const stdMat = mat as THREE.MeshStandardMaterial;
-        if (stdMat.transparent) {
-          stdMat.alphaTest = 0.38;
-          stdMat.transparent = false;
-          stdMat.side = THREE.DoubleSide;
-        }
-        [stdMat.map, stdMat.normalMap, stdMat.roughnessMap].forEach((t) => {
-          if (t) {
-            t.anisotropy = texAniso;
-            t.generateMipmaps = true;
-          }
-        });
-
-        const mesh = new THREE.Mesh(merged, mat);
-        mesh.castShadow = false;
-        mesh.receiveShadow = !isSoftwareGl;
-        mesh.frustumCulled = true;
-        mesh.matrixAutoUpdate = false;
-        mesh.updateMatrix();
-        villageGroup.add(mesh);
-
-        disposables.push(merged, mat);
-      });
-    },
-    () => {
-      // ignore if model fails to load
-    }
-  );
+  const japaneseVillage = buildJapaneseVillage(maxAniso);
+  disposables.push(japaneseVillage);
+  villageGroup.add(japaneseVillage.group);
+  const villageSmoke = japaneseVillage.villageSmoke;
 
   scene.add(villageGroup);
 
@@ -1620,6 +1449,7 @@ export function buildBedroomScene(
         partialDim,
         inLabOrArena
       );
+      japaneseVillage.update(dt, elapsed, inLabOrArena);
       if (!inLabOrArena && curtainBlend > 0.05) {
         sunLight.intensity *= 1 - curtainBlend * 0.72;
         moteMat.opacity *= 1 - curtainBlend * 0.75;
@@ -1701,7 +1531,9 @@ export function buildBedroomScene(
     nightLampLight.intensity = curNightOn ? 2.3 : 0;
     nightLampBulbMat.emissiveIntensity = curNightOn ? 1.55 : 0;
 
-    scene.fog = new THREE.FogExp2(0x9b5a3d, 0.01);
+    if (!(scene.fog instanceof THREE.FogExp2)) {
+      scene.fog = new THREE.FogExp2(0x9b5a3d, 0.01);
+    }
     ceilingLight.intensity = curCeilingOn ? 1.45 : 0;
     refsObj.bedroomEnvIntensity = allLightsOff ? 0.06 : partialDim ? 0.3 : 0.75;
 

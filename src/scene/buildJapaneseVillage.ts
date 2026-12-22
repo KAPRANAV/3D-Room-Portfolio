@@ -2,12 +2,10 @@ import * as THREE from 'three';
 
 export interface JapaneseVillageRefs {
   group: THREE.Group;
-  windowCanvas: HTMLCanvasElement;
-  windowTex: THREE.CanvasTexture;
   cottageWindowMats: THREE.MeshStandardMaterial[];
   pondMat: THREE.MeshStandardMaterial;
   villageSmoke: THREE.Mesh[];
-  update: (dt: number, elapsed: number, inDeepArena: boolean) => void;
+  update: (dt: number, elapsed: number, inLabOrArena: boolean) => void;
   dispose: () => void;
 }
 
@@ -20,6 +18,129 @@ function mulberry32(seed: number) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** Deterministic valley ground height function shared by terrain, houses, trees, grass, and animals. */
+function getGroundHeight(x: number, z: number): number {
+  const distOut = Math.max(0, -6.2 - x);
+  const gentleRoll =
+    Math.sin(x * 0.11 + 0.4) * 0.42 +
+    Math.cos(z * 0.12 - 0.3) * 0.36 +
+    Math.sin((x + z) * 0.065) * 0.28;
+  // Gentle upward slope toward the distant village & mountains
+  const slopeUp = Math.pow(Math.max(0, distOut - 8) * 0.036, 1.35) * 1.15;
+  // Keep foreground pasture near pond smooth and level
+  const pondDist = Math.hypot((x + 11.4) / 3.8, (z - 2.6) / 2.9);
+  const pondDip = pondDist < 1.0 ? -(1 - pondDist * pondDist) * 0.48 : 0;
+  const nearWallFlat = THREE.MathUtils.clamp((distOut - 0.8) / 4.5, 0, 1);
+  return -0.25 + (gentleRoll * nearWallFlat) + slopeUp + pondDip;
+}
+
+function createMeadowTexture(maxAniso: number): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const b = document.createElement('canvas');
+  b.width = size;
+  b.height = size;
+  const bctx = b.getContext('2d')!;
+
+  ctx.fillStyle = '#4f7a38';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#707070';
+  bctx.fillRect(0, 0, size, size);
+
+  const rand = mulberry32(733);
+  // Broad lush color patches (mossy green, sunlit clover, warm sage)
+  for (let i = 0; i < 90; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 18 + rand() * 54;
+    const tone = rand();
+    ctx.fillStyle =
+      tone < 0.35
+        ? 'rgba(92,138,54,0.34)'
+        : tone < 0.7
+          ? 'rgba(62,102,42,0.32)'
+          : 'rgba(116,148,66,0.28)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Fine grass blade stippling
+  for (let i = 0; i < 2200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 3 + rand() * 7;
+    ctx.strokeStyle = rand() > 0.45 ? 'rgba(128,170,74,0.45)' : 'rgba(42,70,28,0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (rand() - 0.5) * 3, y - len);
+    ctx.stroke();
+
+    bctx.fillStyle = rand() > 0.5 ? 'rgba(210,210,210,0.4)' : 'rgba(45,45,45,0.4)';
+    bctx.fillRect(x, y, 2, 3);
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(16, 16);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = Math.min(4, Math.max(1, maxAniso));
+
+  const bumpMap = new THREE.CanvasTexture(b);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(16, 16);
+  bumpMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
+
+  return { map, bumpMap };
+}
+
+function createFujiTexture(maxAniso: number): THREE.CanvasTexture {
+  const w = 512;
+  const h = 512;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  // Vertical gradient: forested foothills -> volcanic slate rock -> crisp snow cap
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0.0, '#f4f7fc'); // Peak snow
+  g.addColorStop(0.24, '#e9eff8');
+  g.addColorStop(0.36, '#586278'); // Upper basalt scree
+  g.addColorStop(0.58, '#465264');
+  g.addColorStop(0.76, '#394f3c'); // Sub-alpine treeline
+  g.addColorStop(1.0, '#2e4a2f'); // Deep cedar forest base
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  const rand = mulberry32(2026);
+  // Realistic vertical volcanic gullies and jagged snow fingers down the slopes
+  for (let x = 0; x < w; x += 4) {
+    const snowEdge = 0.25 + Math.sin(x * 0.085) * 0.065 + Math.sin(x * 0.23) * 0.032 + (rand() - 0.5) * 0.04;
+    const ey = snowEdge * h;
+    const sg = ctx.createLinearGradient(x, 0, x, ey + 28);
+    sg.addColorStop(0, 'rgba(255,255,255,0.95)');
+    sg.addColorStop(0.75, 'rgba(232,240,252,0.88)');
+    sg.addColorStop(1, 'rgba(205,218,238,0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(x, 0, 5, ey + 28);
+
+    // Subtle ridge striations on the rocky cone
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(20,26,38,0.14)' : 'rgba(130,145,170,0.1)';
+    ctx.fillRect(x, ey, 3, h - ey);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  return tex;
 }
 
 function createBarkTextures(maxAniso: number): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
@@ -39,11 +160,10 @@ function createBarkTextures(maxAniso: number): { map: THREE.CanvasTexture; bumpM
   bctx.fillRect(0, 0, size, size);
 
   const rand = mulberry32(911);
-  // Deep vertical bark furrows & ridges
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 160; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const h = 24 + rand() * 75;
+    const h = 24 + rand() * 70;
     const w = 2 + rand() * 5;
     const dark = rand() > 0.45;
     ctx.fillStyle = dark ? 'rgba(22,15,10,0.45)' : 'rgba(110,85,66,0.32)';
@@ -51,24 +171,17 @@ function createBarkTextures(maxAniso: number): { map: THREE.CanvasTexture; bumpM
     bctx.fillStyle = dark ? 'rgba(25,25,25,0.6)' : 'rgba(225,225,225,0.45)';
     bctx.fillRect(x, y, w, h);
   }
-  // Subtle moss patches
-  for (let i = 0; i < 24; i++) {
-    ctx.fillStyle = 'rgba(65,92,48,0.22)';
-    ctx.beginPath();
-    ctx.arc(rand() * size, rand() * size, 6 + rand() * 14, 0, Math.PI * 2);
-    ctx.fill();
-  }
 
   const map = new THREE.CanvasTexture(c);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(2, 3);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = Math.max(1, maxAniso);
+  map.anisotropy = Math.min(4, Math.max(1, maxAniso));
 
   const bumpMap = new THREE.CanvasTexture(b);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(2, 3);
-  bumpMap.anisotropy = Math.max(1, maxAniso);
+  bumpMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
 
   return { map, bumpMap };
 }
@@ -94,18 +207,16 @@ function createFoliageTextures(
   bctx.fillRect(0, 0, size, size);
 
   const rand = mulberry32(seed);
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 380; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const rx = 5 + rand() * 10;
     const ry = 3 + rand() * 7;
     const ang = rand() * Math.PI * 2;
-    const col = palette[1 + Math.floor(rand() * 3)];
-
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(ang);
-    ctx.fillStyle = col;
+    ctx.fillStyle = palette[1 + Math.floor(rand() * 3)];
     ctx.beginPath();
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -125,12 +236,12 @@ function createFoliageTextures(
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(2, 2);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = Math.max(1, maxAniso);
+  map.anisotropy = Math.min(4, Math.max(1, maxAniso));
 
   const bumpMap = new THREE.CanvasTexture(b);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(2, 2);
-  bumpMap.anisotropy = Math.max(1, maxAniso);
+  bumpMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
 
   return { map, bumpMap };
 }
@@ -146,12 +257,11 @@ function createKawaraRoofTexture(maxAniso: number): { map: THREE.CanvasTexture; 
   b.height = size;
   const bctx = b.getContext('2d')!;
 
-  ctx.fillStyle = '#2c333d';
+  ctx.fillStyle = '#2b323d';
   ctx.fillRect(0, 0, size, size);
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, size, size);
 
-  // Ribbed Japanese ceramic kawara roof tiles
   for (let y = 0; y < size; y += 24) {
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(0, y, size, 3);
@@ -161,7 +271,7 @@ function createKawaraRoofTexture(maxAniso: number): { map: THREE.CanvasTexture; 
   for (let x = 0; x < size; x += 16) {
     const g = ctx.createLinearGradient(x, 0, x + 16, 0);
     g.addColorStop(0, 'rgba(0,0,0,0.24)');
-    g.addColorStop(0.5, 'rgba(255,255,255,0.08)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.09)');
     g.addColorStop(1, 'rgba(0,0,0,0.28)');
     ctx.fillStyle = g;
     ctx.fillRect(x, 0, 16, size);
@@ -178,12 +288,12 @@ function createKawaraRoofTexture(maxAniso: number): { map: THREE.CanvasTexture; 
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(3, 2);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = Math.max(1, maxAniso);
+  map.anisotropy = Math.min(4, Math.max(1, maxAniso));
 
   const bumpMap = new THREE.CanvasTexture(b);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(3, 2);
-  bumpMap.anisotropy = Math.max(1, maxAniso);
+  bumpMap.anisotropy = Math.min(4, Math.max(1, maxAniso));
 
   return { map, bumpMap };
 }
@@ -211,7 +321,34 @@ function createShojiTexture(maxAniso: number): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.max(1, maxAniso);
+  tex.anisotropy = Math.min(4, Math.max(1, maxAniso));
+  return tex;
+}
+
+function createCowCoatTexture(baseColor: string, spotColor: string, seed: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = baseColor;
+  ctx.fillRect(0, 0, 256, 128);
+  const rand = mulberry32(seed);
+  ctx.fillStyle = spotColor;
+  for (let i = 0; i < 14; i++) {
+    ctx.beginPath();
+    ctx.ellipse(
+      rand() * 256,
+      rand() * 128,
+      14 + rand() * 34,
+      10 + rand() * 24,
+      rand() * Math.PI,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -223,7 +360,7 @@ function createStonePathTexture(maxAniso: number): THREE.CanvasTexture {
   ctx.fillStyle = '#6c685f';
   ctx.fillRect(0, 0, 256, 256);
   const rand = mulberry32(404);
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 55; i++) {
     const x = rand() * 256;
     const y = rand() * 256;
     const r = 10 + rand() * 18;
@@ -239,15 +376,11 @@ function createStonePathTexture(maxAniso: number): THREE.CanvasTexture {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 6);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.max(1, maxAniso);
+  tex.anisotropy = Math.min(4, Math.max(1, maxAniso));
   return tex;
 }
 
-export function buildJapaneseVillage(
-  grassTex: THREE.CanvasTexture,
-  drawBackdropFn: (canvas: HTMLCanvasElement, mood: 'sunset' | 'daylight' | 'night') => void,
-  maxAniso: number
-): JapaneseVillageRefs {
+export function buildJapaneseVillage(maxAniso: number): JapaneseVillageRefs {
   const group = new THREE.Group();
   const disposables: { dispose: () => void }[] = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -255,95 +388,194 @@ export function buildJapaneseVillage(
     return item;
   };
 
-  // 1. Sky & Misty Mt. Fuji Backdrop
-  const windowCanvas = document.createElement('canvas');
-  windowCanvas.width = 1024;
-  windowCanvas.height = 512;
-  drawBackdropFn(windowCanvas, 'sunset');
-  const windowTex = track(new THREE.CanvasTexture(windowCanvas));
-  windowTex.colorSpace = THREE.SRGBColorSpace;
-  const skyPlane = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(58, 24)),
-    track(new THREE.MeshBasicMaterial({ map: windowTex }))
+  // =========================================================================
+  // 1. EXPANSIVE ROLLING JAPANESE VALLEY TERRAIN (no visible void edge!)
+  // =========================================================================
+  const meadow = createMeadowTexture(maxAniso);
+  track(meadow.map);
+  track(meadow.bumpMap);
+  const meadowMat = track(
+    new THREE.MeshStandardMaterial({
+      map: meadow.map,
+      bumpMap: meadow.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.94,
+      metalness: 0,
+    })
   );
-  skyPlane.rotation.y = Math.PI / 2;
-  skyPlane.position.set(-34, 6.4, -0.2);
-  group.add(skyPlane);
 
-  // 2. Rolling Valley Terrain
-  const meadowMat = track(new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94, metalness: 0 }));
-  const terrainGeo = track(new THREE.PlaneGeometry(36, 44, 36, 36));
+  // Covers x from -4.35 down to -92.35, z from -52 to +44 (stays strictly clear of bedroom wall at -4.2)
+  const terrainGeo = track(new THREE.PlaneGeometry(88, 96, 56, 56));
   terrainGeo.rotateX(-Math.PI / 2);
-  const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < posAttr.count; i++) {
-    const lx = posAttr.getX(i);
-    const lz = posAttr.getZ(i);
-    const distFromWall = Math.max(0, 15.3 - lx);
-    const hill =
-      Math.sin(lx * 0.19 + 0.5) * 0.55 +
-      Math.cos(lz * 0.16) * 0.45 +
-      Math.max(0, distFromWall - 10) * 0.1;
-    posAttr.setY(i, Math.max(-0.85, hill - 0.85));
+  const tPos = terrainGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < tPos.count; i++) {
+    const wx = tPos.getX(i) - 48.35;
+    const wz = tPos.getZ(i) - 4.0;
+    let wy = getGroundHeight(wx, wz);
+    // Dip terrain gently below the Sci-Fi Lab / Dome floor region so nothing clips inside
+    if (wx > -6.6 && wz > 3.0) {
+      wy = Math.min(wy, -0.55);
+    }
+    tPos.setY(i, wy);
   }
   terrainGeo.computeVertexNormals();
   const terrain = new THREE.Mesh(terrainGeo, meadowMat);
-  terrain.position.set(-21.2, 0.35, -0.2);
+  terrain.position.set(-48.35, 0, -4.0);
   terrain.receiveShadow = true;
   group.add(terrain);
 
-  // 3. Stone-Paved Kyoto Village Path
+  // =========================================================================
+  // 2. ICONIC 3D MT. FUJI-STYLE VOLCANIC MOUNTAIN + MISTY RIDGES
+  //    (Dynamic GLSL Sky Dome stays intact behind these 3D mountains!)
+  // =========================================================================
+  const fujiTex = track(createFujiTexture(maxAniso));
+  const fujiMat = track(
+    new THREE.MeshStandardMaterial({
+      map: fujiTex,
+      roughness: 0.9,
+      metalness: 0.02,
+    })
+  );
+
+  // Curved concave Mt. Fuji profile via LatheGeometry
+  const fujiPts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20; // 0 = base, 1 = summit
+    const r = THREE.MathUtils.lerp(28, 3.0, Math.pow(t, 0.72));
+    const y = t * 23.5;
+    fujiPts.push(new THREE.Vector2(r, y));
+  }
+  const fujiGeo = track(new THREE.LatheGeometry(fujiPts, 48));
+  const fujiMesh = new THREE.Mesh(fujiGeo, fujiMat);
+  fujiMesh.position.set(-64, 0.2, -3.5);
+  group.add(fujiMesh);
+
+  // Subtle layered mountain mist rings floating around Fuji's lower slopes
+  const mistMat = track(
+    new THREE.MeshBasicMaterial({
+      color: 0xf4eee6,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  const mistRings: THREE.Mesh[] = [];
+  [
+    { x: -56, y: 4.8, z: -2.0, sx: 22, sy: 2.2, sz: 18 },
+    { x: -58, y: 8.2, z: 4.5, sx: 18, sy: 1.9, sz: 15 },
+    { x: -52, y: 3.8, z: -12.0, sx: 20, sy: 2.0, sz: 14 },
+  ].forEach((m, i) => {
+    const mr = new THREE.Mesh(track(new THREE.CylinderGeometry(1, 1.15, 1, 24, 1, true)), mistMat);
+    mr.position.set(m.x, m.y, m.z);
+    mr.scale.set(m.sx, m.sy, m.sz);
+    mr.userData.baseZ = m.z;
+    mr.userData.phase = i * 2.1;
+    mistRings.push(mr);
+    group.add(mr);
+  });
+
+  // Flanking layered Japanese mountain hills (left & right ridges framing Mt. Fuji)
+  const ridgeFarMat = track(new THREE.MeshStandardMaterial({ color: 0x3b5145, roughness: 0.95 }));
+  const ridgeMidMat = track(new THREE.MeshStandardMaterial({ color: 0x3e5c39, roughness: 0.94 }));
+  const hillGeo = track(new THREE.ConeGeometry(16, 13, 28));
+  [
+    [-46, 0.5, -24, 1.45, 0.95, 1.25, ridgeMidMat],
+    [-54, 1.0, -34, 1.75, 1.2, 1.5, ridgeFarMat],
+    [-48, 0.6, 18, 1.35, 0.88, 1.3, ridgeMidMat],
+    [-58, 1.2, 26, 1.85, 1.15, 1.6, ridgeFarMat],
+    [-42, 0.2, -16, 1.05, 0.62, 1.1, ridgeMidMat],
+    [-44, 0.2, 12, 0.98, 0.56, 1.05, ridgeMidMat],
+  ].forEach(([hx, hy, hz, sx, sy, sz, mat]) => {
+    const h = new THREE.Mesh(hillGeo, mat as THREE.Material);
+    h.position.set(hx as number, hy as number + (sy as number) * 4.2, hz as number);
+    h.scale.set(sx as number, sy as number, sz as number);
+    group.add(h);
+  });
+
+  // =========================================================================
+  // 3. STONE-PAVED KYOTO VILLAGE PATH + REFLECTIVE KOI POND + BRIDGE
+  // =========================================================================
   const stoneTex = track(createStonePathTexture(maxAniso));
   const stonePathMat = track(new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.92 }));
-  const stoneStepGeo = track(new THREE.CylinderGeometry(0.75, 0.82, 0.08, 10));
+  const stoneStepGeo = track(new THREE.CylinderGeometry(0.7, 0.78, 0.09, 10));
   for (let i = 0; i < 24; i++) {
-    const px = -5.5 - i * 0.95;
-    const pz = -0.4 + Math.sin(i * 0.36) * 1.9;
+    const px = -5.6 - i * 0.95;
+    const pz = -0.35 + Math.sin(i * 0.36) * 1.85;
     const step = new THREE.Mesh(stoneStepGeo, stonePathMat);
-    step.scale.set(0.95, 1, 1.15);
-    step.position.set(px, -0.02 + Math.max(0, i - 11) * 0.04, pz);
+    step.scale.set(0.95, 1, 1.12);
+    step.position.set(px, getGroundHeight(px, pz) + 0.03, pz);
     step.rotation.y = (i * 0.5) % Math.PI;
     group.add(step);
   }
 
-  // 4. Reflective Koi Pond + Mossy River Rocks + Arched Red Taiko-bashi Bridge
+  // Reflective Koi Pond
   const pondMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0x3b7694,
-      roughness: 0.1,
-      metalness: 0.58,
-      emissive: 0x132b3a,
-      emissiveIntensity: 0.35,
+      color: 0x3b7a98,
+      roughness: 0.08,
+      metalness: 0.62,
+      emissive: 0x163242,
+      emissiveIntensity: 0.34,
     })
   );
-  const pond = new THREE.Mesh(track(new THREE.CircleGeometry(2.9, 32)), pondMat);
+  const pond = new THREE.Mesh(track(new THREE.CircleGeometry(3.0, 28)), pondMat);
   pond.rotation.x = -Math.PI / 2;
-  pond.scale.set(1.25, 0.88, 1);
-  pond.position.set(-10.8, 0.03, 3.2);
+  pond.scale.set(1.22, 0.88, 1);
+  pond.position.set(-11.4, -0.32, 2.6);
   group.add(pond);
 
-  const rockMat = track(new THREE.MeshStandardMaterial({ color: 0x5c6166, roughness: 0.9 }));
+  // Lily pads + orange/white koi fish gently circling
+  const lilyMat = track(new THREE.MeshStandardMaterial({ color: 0x3d7d3d, roughness: 0.7 }));
+  const lilyGeo = track(new THREE.CircleGeometry(0.22, 12, 0.25, Math.PI * 1.82));
+  lilyGeo.rotateX(-Math.PI / 2);
+  [
+    [-10.4, 2.1, 0.9],
+    [-10.9, 3.2, 1.1],
+    [-12.6, 2.8, 0.8],
+    [-12.1, 1.9, 1.0],
+    [-13.0, 3.5, 0.85],
+  ].forEach(([lx, lz, ls], i) => {
+    const pad = new THREE.Mesh(lilyGeo, lilyMat);
+    pad.position.set(lx, -0.295, lz);
+    pad.scale.setScalar(ls);
+    pad.rotation.y = i * 1.4;
+    group.add(pad);
+  });
+
+  const koiFish: { mesh: THREE.Mesh; phase: number; r: number }[] = [];
+  const koiGeo = track(new THREE.CapsuleGeometry(0.045, 0.16, 4, 6));
+  koiGeo.rotateZ(Math.PI / 2);
+  [0xf26419, 0xfff3e6, 0xe84824].forEach((col, i) => {
+    const km = new THREE.Mesh(koiGeo, track(new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 })));
+    group.add(km);
+    koiFish.push({ mesh: km, phase: i * 2.1, r: 0.95 + i * 0.48 });
+  });
+
+  // Mossy river stones around pond edge
+  const rockMat = track(new THREE.MeshStandardMaterial({ color: 0x5c6266, roughness: 0.9 }));
   const rockGeo = track(new THREE.DodecahedronGeometry(0.32, 1));
   for (let i = 0; i < 16; i++) {
     const ang = (i / 16) * Math.PI * 2;
-    const rx = -10.8 + Math.cos(ang) * 3.45;
-    const rz = 3.2 + Math.sin(ang) * 2.45;
+    const rx = -11.4 + Math.cos(ang) * 3.55;
+    const rz = 2.6 + Math.sin(ang) * 2.55;
     const rk = new THREE.Mesh(rockGeo, rockMat);
-    rk.position.set(rx, 0.08, rz);
-    rk.scale.set(1 + (i % 3) * 0.3, 0.6, 0.9 + (i % 2) * 0.3);
+    rk.position.set(rx, getGroundHeight(rx, rz) + 0.06, rz);
+    rk.scale.set(1 + (i % 3) * 0.3, 0.62, 0.9 + (i % 2) * 0.3);
     rk.rotation.y = ang;
     group.add(rk);
   }
 
-  // Arched Red Japanese Footbridge (Taiko-bashi) over the pond
+  // Arched Red Japanese Footbridge (Taiko-bashi) over pond
   const vermilionMat = track(new THREE.MeshStandardMaterial({ color: 0xb62b22, roughness: 0.45, metalness: 0.08 }));
   const darkTimberMat = track(new THREE.MeshStandardMaterial({ color: 0x2d2018, roughness: 0.84 }));
   const bridgeGroup = new THREE.Group();
-  bridgeGroup.position.set(-10.8, 0.06, 3.2);
+  bridgeGroup.position.set(-11.4, -0.26, 2.6);
   bridgeGroup.rotation.y = 0.25;
   for (let i = 0; i < 9; i++) {
-    const t = (i / 8) * 2 - 1; // -1..1
-    const bx = t * 1.9;
-    const by = (1 - t * t) * 0.58 + 0.05;
+    const t = (i / 8) * 2 - 1;
+    const bx = t * 1.95;
+    const by = (1 - t * t) * 0.62 + 0.05;
     const plank = new THREE.Mesh(track(new THREE.BoxGeometry(0.42, 0.08, 1.05)), darkTimberMat);
     plank.position.set(bx, by, 0);
     plank.rotation.z = -t * 0.42;
@@ -356,30 +588,35 @@ export function buildJapaneseVillage(
   }
   group.add(bridgeGroup);
 
-  // 5. Bamboo Garden Fence (Takegaki) along foreground
+  // =========================================================================
+  // 4. BAMBOO GARDEN FENCE + PASTURE FENCE + TORII GATE + STONE LANTERNS
+  // =========================================================================
   const bambooMat = track(new THREE.MeshStandardMaterial({ color: 0x7c8c4e, roughness: 0.62 }));
-  const bambooPostGeo = track(new THREE.CylinderGeometry(0.045, 0.05, 0.82, 8));
-  const bambooRailGeo = track(new THREE.CylinderGeometry(0.025, 0.025, 1.18, 8));
+  const bambooPostGeo = track(new THREE.CylinderGeometry(0.042, 0.048, 0.78, 8));
+  const bambooRailGeo = track(new THREE.CylinderGeometry(0.024, 0.024, 1.18, 8));
   bambooRailGeo.rotateX(Math.PI / 2);
-  for (let i = 0; i < 9; i++) {
-    const fz = -4.2 + i * 1.12;
-    const fx = -6.2 - Math.sin(i * 0.45) * 0.2;
+  for (let i = 0; i < 10; i++) {
+    const fz = -5.2 + i * 1.12;
+    const fx = -6.3 - Math.sin(i * 0.45) * 0.2;
+    const gy = getGroundHeight(fx, fz);
     const post = new THREE.Mesh(bambooPostGeo, bambooMat);
-    post.position.set(fx, 0.28, fz);
+    post.position.set(fx, gy + 0.36, fz);
     group.add(post);
-    if (i < 8) {
+    if (i < 9) {
       const midZ = fz + 0.56;
-      [0.48, 0.26].forEach((ry) => {
+      [0.54, 0.3].forEach((ry) => {
         const rail = new THREE.Mesh(bambooRailGeo, bambooMat);
-        rail.position.set(fx, ry, midZ);
+        rail.position.set(fx, gy + ry, midZ);
         group.add(rail);
       });
     }
   }
 
-  // 6. Vermilion Shinto Torii Gate on the Village Path
+  // Vermilion Shinto Torii Gate framing the stone path
   const toriiGroup = new THREE.Group();
-  toriiGroup.position.set(-9.4, 0.0, -0.45);
+  const tx0 = -9.6;
+  const tz0 = -0.35;
+  toriiGroup.position.set(tx0, getGroundHeight(tx0, tz0), tz0);
   toriiGroup.rotation.y = Math.PI / 2;
   [-0.95, 0.95].forEach((px) => {
     const base = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.22, 0.26, 12)), rockMat);
@@ -400,7 +637,7 @@ export function buildJapaneseVillage(
   toriiGroup.add(kasagiCap);
   group.add(toriiGroup);
 
-  // 7. Stone Lanterns (Tōrō) along Path & Pond
+  // Glowing Stone Lanterns (Tōrō)
   const cottageWindowMats: THREE.MeshStandardMaterial[] = [];
   const lanternGlowMat = track(
     new THREE.MeshStandardMaterial({
@@ -412,9 +649,9 @@ export function buildJapaneseVillage(
   );
   cottageWindowMats.push(lanternGlowMat);
 
-  const addStoneLantern = (lx: number, ly: number, lz: number) => {
+  const addStoneLantern = (lx: number, lz: number) => {
     const lg = new THREE.Group();
-    lg.position.set(lx, ly, lz);
+    lg.position.set(lx, getGroundHeight(lx, lz), lz);
     const post = new THREE.Mesh(track(new THREE.CylinderGeometry(0.08, 0.12, 0.65, 8)), rockMat);
     post.position.y = 0.32;
     lg.add(post);
@@ -426,11 +663,14 @@ export function buildJapaneseVillage(
     lg.add(cap);
     group.add(lg);
   };
-  addStoneLantern(-7.6, 0.0, 0.95);
-  addStoneLantern(-8.5, 0.0, -1.65);
-  addStoneLantern(-12.6, 0.05, 1.45);
+  addStoneLantern(-7.7, 0.95);
+  addStoneLantern(-8.6, -1.65);
+  addStoneLantern(-12.9, 1.15);
+  addStoneLantern(-16.0, -0.95);
 
-  // 8. Traditional Japanese Houses (Machiya / Kominka) with Kawara Roofs & Glowing Shoji Screens
+  // =========================================================================
+  // 5. TRADITIONAL JAPANESE VILLAGE HOUSES (Machiya / Kominka) + PAGODA
+  // =========================================================================
   const kawaraTex = createKawaraRoofTexture(maxAniso);
   track(kawaraTex.map);
   track(kawaraTex.bumpMap);
@@ -440,27 +680,25 @@ export function buildJapaneseVillage(
       bumpMap: kawaraTex.bumpMap,
       bumpScale: 0.03,
       roughness: 0.58,
-      metalness: 0.18,
+      metalness: 0.16,
     })
   );
   const plasterMat = track(new THREE.MeshStandardMaterial({ color: 0xebe3d5, roughness: 0.92 }));
   const shojiTex = track(createShojiTexture(maxAniso));
   const villageSmoke: THREE.Mesh[] = [];
 
-  const addJapaneseHouse = (cx: number, cy: number, cz: number, rotY: number, scale: number) => {
+  const addJapaneseHouse = (cx: number, cz: number, rotY: number, scale: number) => {
     const hg = new THREE.Group();
-    hg.position.set(cx, cy, cz);
+    hg.position.set(cx, getGroundHeight(cx, cz) - 0.08, cz);
     hg.rotation.y = rotY;
     hg.scale.setScalar(scale);
 
-    // Stone foundation
-    const base = new THREE.Mesh(track(new THREE.BoxGeometry(3.0, 0.32, 2.3)), rockMat);
-    base.position.y = 0.16;
+    const base = new THREE.Mesh(track(new THREE.BoxGeometry(3.0, 0.42, 2.3)), rockMat);
+    base.position.y = 0.21;
     hg.add(base);
 
-    // Plaster & dark-timber body
     const body = new THREE.Mesh(track(new THREE.BoxGeometry(2.8, 1.5, 2.1)), plasterMat);
-    body.position.y = 1.07;
+    body.position.y = 1.17;
     hg.add(body);
 
     [
@@ -470,22 +708,20 @@ export function buildJapaneseVillage(
       [1.41, 1.06],
     ].forEach(([tx, tz]) => {
       const post = new THREE.Mesh(track(new THREE.BoxGeometry(0.12, 1.52, 0.12)), darkTimberMat);
-      post.position.set(tx, 1.07, tz);
+      post.position.set(tx, 1.17, tz);
       hg.add(post);
     });
 
-    // Sweeping Japanese curved kawara roof with wide eaves
-    const roof = new THREE.Mesh(track(new THREE.ConeGeometry(2.45, 1.15, 4)), kawaraMat);
+    const roof = new THREE.Mesh(track(new THREE.ConeGeometry(2.55, 1.22, 4)), kawaraMat);
     roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.22, 1, 0.95);
-    roof.position.y = 2.34;
+    roof.scale.set(1.24, 1, 0.98);
+    roof.position.y = 2.46;
     hg.add(roof);
 
-    const ridge = new THREE.Mesh(track(new THREE.BoxGeometry(1.6, 0.16, 0.22)), darkTimberMat);
-    ridge.position.y = 2.92;
+    const ridge = new THREE.Mesh(track(new THREE.BoxGeometry(1.65, 0.16, 0.22)), darkTimberMat);
+    ridge.position.y = 3.06;
     hg.add(ridge);
 
-    // Glowing Shoji Screens
     const shojiMat = track(
       new THREE.MeshStandardMaterial({
         map: shojiTex,
@@ -497,10 +733,10 @@ export function buildJapaneseVillage(
     );
     cottageWindowMats.push(shojiMat);
     [
-      [-0.72, 1.02, 1.06, 0, 0.85, 1.05],
-      [0.72, 1.02, 1.06, 0, 0.85, 1.05],
-      [1.41, 1.05, 0.0, Math.PI / 2, 0.95, 0.72],
-      [-1.41, 1.05, 0.0, -Math.PI / 2, 0.95, 0.72],
+      [-0.72, 1.12, 1.06, 0, 0.85, 1.02],
+      [0.72, 1.12, 1.06, 0, 0.85, 1.02],
+      [1.41, 1.15, 0.0, Math.PI / 2, 0.95, 0.72],
+      [-1.41, 1.15, 0.0, -Math.PI / 2, 0.95, 0.72],
     ].forEach(([wx, wy, wz, wr, ww, wh]) => {
       const sm = new THREE.Mesh(track(new THREE.PlaneGeometry(ww, wh)), shojiMat);
       sm.position.set(wx, wy, wz);
@@ -508,14 +744,13 @@ export function buildJapaneseVillage(
       hg.add(sm);
     });
 
-    // Hearth smoke
     for (let s = 0; s < 3; s++) {
       const puff = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.16 + s * 0.07, 8, 6)),
+        track(new THREE.SphereGeometry(0.16 + s * 0.07, 7, 5)),
         track(new THREE.MeshBasicMaterial({ color: 0xe6e0d6, transparent: true, opacity: 0.24, depthWrite: false }))
       );
-      puff.position.set(0.65, 3.05 + s * 0.42, -0.25);
-      puff.userData.baseY = 3.05;
+      puff.position.set(0.65, 3.2 + s * 0.42, -0.25);
+      puff.userData.baseY = 3.2;
       puff.userData.phase = s * 0.33 + Math.abs(cx) * 0.1;
       villageSmoke.push(puff);
       hg.add(puff);
@@ -524,32 +759,40 @@ export function buildJapaneseVillage(
     group.add(hg);
   };
 
-  addJapaneseHouse(-13.2, 0.0, -3.5, 1.25, 1.0);
-  addJapaneseHouse(-16.2, 0.28, 1.4, 1.7, 1.12);
-  addJapaneseHouse(-20.4, 0.62, -1.8, 1.4, 1.05);
-  addJapaneseHouse(-22.2, 0.9, 4.6, 2.05, 0.96);
-  addJapaneseHouse(-17.8, 0.45, -7.0, 1.05, 0.92);
+  addJapaneseHouse(-14.6, -4.6, 1.25, 1.02);
+  addJapaneseHouse(-18.2, 2.2, 1.72, 1.12);
+  addJapaneseHouse(-22.5, -2.8, 1.38, 1.06);
+  addJapaneseHouse(-24.8, 5.4, 2.05, 0.98);
+  addJapaneseHouse(-19.5, -8.4, 1.02, 0.94);
+  addJapaneseHouse(-27.8, -0.5, 1.62, 1.0);
 
-  // 9. Distant 3-Tiered Japanese Pagoda on the Hillside
+  // 3-Tiered Vermilion Japanese Pagoda perched on the hillside
   const pagodaGroup = new THREE.Group();
-  pagodaGroup.position.set(-24.8, 1.25, -4.4);
+  const pgX = -29.5;
+  const pgZ = -6.2;
+  pagodaGroup.position.set(pgX, getGroundHeight(pgX, pgZ) - 0.1, pgZ);
   for (let tier = 0; tier < 3; tier++) {
     const s = 1 - tier * 0.18;
-    const ty = tier * 1.45;
-    const core = new THREE.Mesh(track(new THREE.BoxGeometry(1.5 * s, 1.05, 1.5 * s)), vermilionMat);
-    core.position.y = ty + 0.52;
+    const ty = tier * 1.48;
+    const core = new THREE.Mesh(track(new THREE.BoxGeometry(1.55 * s, 1.08, 1.55 * s)), vermilionMat);
+    core.position.y = ty + 0.54;
     pagodaGroup.add(core);
-    const tierRoof = new THREE.Mesh(track(new THREE.ConeGeometry(1.85 * s, 0.68, 4)), kawaraMat);
+    const tierRoof = new THREE.Mesh(track(new THREE.ConeGeometry(1.92 * s, 0.72, 4)), kawaraMat);
     tierRoof.rotation.y = Math.PI / 4;
-    tierRoof.position.y = ty + 1.25;
+    tierRoof.position.y = ty + 1.28;
     pagodaGroup.add(tierRoof);
   }
-  const spire = new THREE.Mesh(track(new THREE.CylinderGeometry(0.03, 0.07, 1.2, 8)), track(new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: 0.85, roughness: 0.25 })));
-  spire.position.y = 4.95;
+  const spire = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.03, 0.07, 1.35, 8)),
+    track(new THREE.MeshStandardMaterial({ color: 0xd4ac52, metalness: 0.85, roughness: 0.25 }))
+  );
+  spire.position.y = 5.1;
   pagodaGroup.add(spire);
   group.add(pagodaGroup);
 
-  // 10. Real Textured Japanese Trees (Sakura Cherry Blossom, Cedar/Pine, Maple) with Wind Physics
+  // =========================================================================
+  // 6. LUSH TEXTURED JAPANESE TREES (Sakura, Pine/Cedar, Autumn Maple)
+  // =========================================================================
   const barkTex = createBarkTextures(maxAniso);
   track(barkTex.map);
   track(barkTex.bumpMap);
@@ -574,8 +817,7 @@ export function buildJapaneseVillage(
   const pineMat = track(new THREE.MeshStandardMaterial({ map: pineTex.map, bumpMap: pineTex.bumpMap, bumpScale: 0.05, roughness: 0.88 }));
   const mapleMat = track(new THREE.MeshStandardMaterial({ map: mapleTex.map, bumpMap: mapleTex.bumpMap, bumpScale: 0.05, roughness: 0.84 }));
 
-  // Organic displaced foliage cluster geometry
-  const clusterGeo = track(new THREE.IcosahedronGeometry(0.85, 2));
+  const clusterGeo = track(new THREE.IcosahedronGeometry(0.86, 1));
   const cPos = clusterGeo.attributes.position as THREE.BufferAttribute;
   const randCluster = mulberry32(555);
   for (let i = 0; i < cPos.count; i++) {
@@ -584,8 +826,8 @@ export function buildJapaneseVillage(
   }
   clusterGeo.computeVertexNormals();
 
-  const trunkGeo = track(new THREE.CylinderGeometry(0.11, 0.21, 1.55, 10));
-  const branchGeo = track(new THREE.CylinderGeometry(0.05, 0.095, 0.95, 8));
+  const trunkGeo = track(new THREE.CylinderGeometry(0.11, 0.22, 1.6, 8));
+  const branchGeo = track(new THREE.CylinderGeometry(0.05, 0.095, 0.95, 6));
 
   interface WindTree {
     canopy: THREE.Group;
@@ -594,54 +836,58 @@ export function buildJapaneseVillage(
   }
   const windTrees: WindTree[] = [];
 
-  const treeSpots: [number, number, number, 'sakura' | 'pine' | 'maple'][] = [
-    [-8.2, -0.05, -2.6, 'sakura'],
-    [-8.8, -0.05, 1.8, 'pine'],
-    [-10.2, -0.05, -5.8, 'pine'],
-    [-11.8, 0.1, 6.2, 'sakura'],
-    [-14.2, 0.25, -0.5, 'sakura'],
-    [-14.6, 0.25, -5.8, 'pine'],
-    [-16.4, 0.35, 4.8, 'maple'],
-    [-17.2, 0.4, -3.8, 'sakura'],
-    [-18.8, 0.55, 2.8, 'pine'],
-    [-19.5, 0.6, -6.2, 'pine'],
-    [-21.2, 0.8, 0.8, 'maple'],
-    [-22.8, 0.95, -4.5, 'pine'],
-    [-24.2, 1.05, 2.0, 'sakura'],
-    [-24.8, 1.1, -1.2, 'maple'],
-    [-25.5, 1.2, 7.2, 'pine'],
-    [-13.5, 0.15, 7.8, 'sakura'],
-    [-9.5, 0.0, -4.6, 'maple'],
-    [-26.2, 1.25, -6.8, 'pine'],
-    [-20.4, 0.7, 7.4, 'sakura'],
-    [-16.8, 0.4, 8.2, 'pine'],
+  const treeSpots: [number, number, 'sakura' | 'pine' | 'maple'][] = [
+    [-8.6, -3.4, 'sakura'],
+    [-9.2, 2.2, 'pine'],
+    [-11.2, -6.8, 'pine'],
+    [-12.8, 6.8, 'sakura'],
+    [-15.2, -1.2, 'sakura'],
+    [-15.8, -7.2, 'pine'],
+    [-17.4, 5.6, 'maple'],
+    [-19.2, -5.2, 'sakura'],
+    [-20.8, 4.2, 'pine'],
+    [-21.5, -8.5, 'pine'],
+    [-23.6, 0.6, 'maple'],
+    [-25.4, -6.4, 'pine'],
+    [-26.8, 2.8, 'sakura'],
+    [-27.8, -2.8, 'maple'],
+    [-28.5, 8.6, 'pine'],
+    [-14.5, 8.6, 'sakura'],
+    [-10.4, -5.4, 'maple'],
+    [-31.2, -9.2, 'pine'],
+    [-32.8, 1.2, 'sakura'],
+    [-34.0, -4.5, 'pine'],
+    [-35.2, 6.4, 'maple'],
+    [-22.4, 9.2, 'sakura'],
+    [-18.0, 9.8, 'pine'],
+    [-16.2, -11.5, 'sakura'],
+    [-26.4, -12.0, 'pine'],
   ];
 
-  treeSpots.forEach(([tx, ty, tz, kind], i) => {
+  treeSpots.forEach(([tx, tz, kind], i) => {
     const tg = new THREE.Group();
-    const s = 0.88 + (i % 4) * 0.15;
-    tg.position.set(tx, ty, tz);
+    const s = 0.92 + (i % 4) * 0.16;
+    tg.position.set(tx, getGroundHeight(tx, tz) - 0.08, tz);
     tg.rotation.y = i * 1.1;
     tg.scale.setScalar(s);
 
     const trunk = new THREE.Mesh(trunkGeo, barkMat);
-    trunk.position.y = 0.75;
+    trunk.position.y = 0.78;
     trunk.rotation.z = ((i % 3) - 1) * 0.06;
     tg.add(trunk);
 
     const canopy = new THREE.Group();
-    canopy.position.y = 1.35;
+    canopy.position.y = 1.38;
     tg.add(canopy);
 
     const fMat = kind === 'sakura' ? sakuraMat : kind === 'maple' ? mapleMat : pineMat;
 
     if (kind === 'pine') {
-      // Layered organic cedar/pine boughs
       [
-        [0, 0.45, 0, 1.35, 0.62, 1.35],
-        [0.12, 1.05, -0.08, 1.05, 0.58, 1.05],
-        [-0.08, 1.6, 0.08, 0.78, 0.55, 0.78],
-        [0, 2.08, 0, 0.48, 0.5, 0.48],
+        [0, 0.45, 0, 1.38, 0.62, 1.38],
+        [0.12, 1.05, -0.08, 1.08, 0.58, 1.08],
+        [-0.08, 1.62, 0.08, 0.8, 0.55, 0.8],
+        [0, 2.1, 0, 0.5, 0.5, 0.5],
       ].forEach(([cx, cy, cz, sx, sy, sz]) => {
         const cl = new THREE.Mesh(clusterGeo, fMat);
         cl.position.set(cx, cy, cz);
@@ -649,9 +895,7 @@ export function buildJapaneseVillage(
         canopy.add(cl);
       });
     } else {
-      // Gnarled branches + wide multi-cluster sakura / maple canopy
-      const bAngles = [0, 2.1, 4.2];
-      bAngles.forEach((ba, bi) => {
+      [0, 2.1, 4.2].forEach((ba, bi) => {
         const br = new THREE.Mesh(branchGeo, barkMat);
         br.position.set(Math.cos(ba) * 0.28, 0.22, Math.sin(ba) * 0.28);
         br.rotation.z = -Math.cos(ba) * 0.55;
@@ -672,12 +916,281 @@ export function buildJapaneseVillage(
     windTrees.push({
       canopy,
       phase: i * 0.65,
-      stiffness: kind === 'pine' ? 0.032 : 0.048,
+      stiffness: kind === 'pine' ? 0.028 : 0.044,
     });
     group.add(tg);
   });
 
-  // 11. Drifting Sakura Petals Physics
+  // =========================================================================
+  // 7. DENSE INSTANCED GRASS TUFTS & WILDFLOWERS (single draw call!)
+  // =========================================================================
+  const grassBladeGeo = track(new THREE.ConeGeometry(0.055, 0.38, 3));
+  grassBladeGeo.translate(0, 0.19, 0);
+  const grassMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x6c9c44,
+      roughness: 0.92,
+      metalness: 0,
+    })
+  );
+  const grassCount = 460;
+  const grassInst = new THREE.InstancedMesh(grassBladeGeo, grassMat, grassCount);
+  const randGrass = mulberry32(808);
+  const gDummy = new THREE.Object3D();
+  const gColor = new THREE.Color();
+  let gi = 0;
+  for (let i = 0; i < grassCount * 2 && gi < grassCount; i++) {
+    const gx = -5.4 - randGrass() * 26.0;
+    const gz = -13.0 + randGrass() * 23.0;
+    // Skip pond & inside Lab
+    if (Math.hypot((gx + 11.4) / 3.8, (gz - 2.6) / 2.8) < 1.05) continue;
+    if (gx > -6.8 && gz > 2.6) continue;
+    const gy = getGroundHeight(gx, gz);
+    const sc = 0.7 + randGrass() * 0.85;
+    gDummy.position.set(gx, gy - 0.02, gz);
+    gDummy.rotation.set((randGrass() - 0.5) * 0.28, randGrass() * Math.PI * 2, (randGrass() - 0.5) * 0.28);
+    gDummy.scale.set(0.8 + randGrass() * 0.7, sc, 0.8 + randGrass() * 0.7);
+    gDummy.updateMatrix();
+    grassInst.setMatrixAt(gi, gDummy.matrix);
+    gColor.setHSL(0.24 + (randGrass() - 0.5) * 0.06, 0.42 + randGrass() * 0.15, 0.36 + randGrass() * 0.14);
+    grassInst.setColorAt(gi, gColor);
+    gi++;
+  }
+  grassInst.count = gi;
+  grassInst.instanceMatrix.needsUpdate = true;
+  if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
+  group.add(grassInst);
+
+  // Scattered Meadow Wildflowers (single InstancedMesh)
+  const flowerGeo = track(new THREE.SphereGeometry(0.055, 6, 4));
+  const flowerMat = track(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  const flowerCount = 85;
+  const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+  const flowerColors = [0xffe066, 0xffb7c5, 0xffffff, 0xffa852, 0xd4b5ff];
+  let fi = 0;
+  for (let i = 0; i < flowerCount * 2 && fi < flowerCount; i++) {
+    const fx = -5.8 - randGrass() * 19.0;
+    const fz = -9.5 + randGrass() * 17.0;
+    if (Math.hypot((fx + 11.4) / 3.9, (fz - 2.6) / 2.9) < 1.05) continue;
+    if (fx > -6.8 && fz > 2.6) continue;
+    gDummy.position.set(fx, getGroundHeight(fx, fz) + 0.18 + randGrass() * 0.1, fz);
+    gDummy.rotation.set(0, 0, 0);
+    gDummy.scale.setScalar(0.8 + randGrass() * 0.65);
+    gDummy.updateMatrix();
+    flowerInst.setMatrixAt(fi, gDummy.matrix);
+    gColor.setHex(flowerColors[Math.floor(randGrass() * flowerColors.length)]);
+    flowerInst.setColorAt(fi, gColor);
+    fi++;
+  }
+  flowerInst.count = fi;
+  flowerInst.instanceMatrix.needsUpdate = true;
+  if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
+  group.add(flowerInst);
+
+  // =========================================================================
+  // 8. ANIMATED GRAZING SHEEP & COWS IN THE PASTURE
+  // =========================================================================
+  interface PastureAnimal {
+    root: THREE.Group;
+    headPivot: THREE.Group;
+    tail?: THREE.Mesh;
+    homeX: number;
+    homeZ: number;
+    radius: number;
+    speed: number;
+    phase: number;
+    baseYaw: number;
+  }
+  const animals: PastureAnimal[] = [];
+
+  const woolMat = track(new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.96 }));
+  const woolCreamMat = track(new THREE.MeshStandardMaterial({ color: 0xe6ddd0, roughness: 0.96 }));
+  const darkFaceMat = track(new THREE.MeshStandardMaterial({ color: 0x3a322d, roughness: 0.88 }));
+  const sheepLegGeo = track(new THREE.CylinderGeometry(0.032, 0.026, 0.34, 6));
+  const woolPuffGeo = track(new THREE.IcosahedronGeometry(0.24, 1));
+
+  const addSheep = (hx: number, hz: number, phase: number, radius: number, cream = false) => {
+    const sg = new THREE.Group();
+    sg.position.set(hx, getGroundHeight(hx, hz), hz);
+    const fm = cream ? woolCreamMat : woolMat;
+
+    // Fluffy multi-puff fleece body
+    const bodyCore = new THREE.Mesh(woolPuffGeo, fm);
+    bodyCore.scale.set(1.55, 1.05, 1.0);
+    bodyCore.position.set(0, 0.44, 0);
+    sg.add(bodyCore);
+
+    [
+      [-0.18, 0.48, 0.1, 0.72],
+      [0.14, 0.5, -0.1, 0.7],
+      [0.02, 0.56, 0.04, 0.68],
+      [-0.14, 0.4, -0.12, 0.65],
+    ].forEach(([px, py, pz, ps]) => {
+      const pf = new THREE.Mesh(woolPuffGeo, fm);
+      pf.position.set(px, py, pz);
+      pf.scale.setScalar(ps);
+      sg.add(pf);
+    });
+
+    // Head pivot for grazing dip animation
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0.32, 0.48, 0);
+    const head = new THREE.Mesh(track(new THREE.BoxGeometry(0.22, 0.18, 0.16)), darkFaceMat);
+    head.position.set(0.1, -0.02, 0);
+    headPivot.add(head);
+    const crown = new THREE.Mesh(track(new THREE.SphereGeometry(0.1, 8, 6)), fm);
+    crown.position.set(0.05, 0.08, 0);
+    headPivot.add(crown);
+    [-0.1, 0.1].forEach((ez) => {
+      const ear = new THREE.Mesh(track(new THREE.BoxGeometry(0.04, 0.05, 0.1)), darkFaceMat);
+      ear.position.set(0.04, 0.02, ez);
+      ear.rotation.x = ez > 0 ? 0.35 : -0.35;
+      headPivot.add(ear);
+    });
+    sg.add(headPivot);
+
+    // Legs
+    [
+      [-0.18, 0.12],
+      [-0.18, -0.12],
+      [0.18, 0.12],
+      [0.18, -0.12],
+    ].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(sheepLegGeo, darkFaceMat);
+      leg.position.set(lx, 0.17, lz);
+      sg.add(leg);
+    });
+
+    // Little fluffy tail
+    const tail = new THREE.Mesh(track(new THREE.SphereGeometry(0.075, 6, 5)), fm);
+    tail.position.set(-0.37, 0.44, 0);
+    sg.add(tail);
+
+    const baseYaw = phase * 1.3;
+    sg.rotation.y = baseYaw;
+    group.add(sg);
+    animals.push({
+      root: sg,
+      headPivot,
+      tail,
+      homeX: hx,
+      homeZ: hz,
+      radius,
+      speed: 0.22 + (phase % 3) * 0.06,
+      phase,
+      baseYaw,
+    });
+  };
+
+  // Flock of 7 grazing sheep clearly visible from the bedroom window!
+  addSheep(-8.8, -1.8, 0.4, 0.55, false);
+  addSheep(-9.9, -2.9, 1.5, 0.65, true);
+  addSheep(-10.8, -1.4, 2.7, 0.48, false);
+  addSheep(-12.2, -3.6, 3.8, 0.6, false);
+  addSheep(-8.4, 1.0, 4.6, 0.42, true);
+  addSheep(-14.6, -2.2, 5.2, 0.5, false);
+  addSheep(-16.2, 0.4, 6.1, 0.55, true);
+
+  // Cows with Holstein & Brown-and-White procedural coats
+  const holsteinTex = track(createCowCoatTexture('#f5f3ee', '#222428', 111));
+  const brownCowTex = track(createCowCoatTexture('#f4ede1', '#7d4a27', 222));
+  const holsteinMat = track(new THREE.MeshStandardMaterial({ map: holsteinTex, roughness: 0.88 }));
+  const brownCowMat = track(new THREE.MeshStandardMaterial({ map: brownCowTex, roughness: 0.88 }));
+  const muzzleMat = track(new THREE.MeshStandardMaterial({ color: 0xe6b8b0, roughness: 0.72 }));
+  const hornMat = track(new THREE.MeshStandardMaterial({ color: 0xe5d8b8, roughness: 0.6 }));
+  const hoofMat = track(new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.85 }));
+  const cowLegGeo = track(new THREE.CylinderGeometry(0.065, 0.052, 0.64, 7));
+
+  const addCow = (hx: number, hz: number, phase: number, radius: number, brown = false) => {
+    const cg = new THREE.Group();
+    cg.position.set(hx, getGroundHeight(hx, hz), hz);
+    const cm = brown ? brownCowMat : holsteinMat;
+
+    // Barrel body
+    const body = new THREE.Mesh(track(new THREE.BoxGeometry(1.18, 0.66, 0.58)), cm);
+    body.position.set(0, 0.9, 0);
+    cg.add(body);
+
+    const shoulders = new THREE.Mesh(track(new THREE.SphereGeometry(0.32, 10, 8)), cm);
+    shoulders.position.set(0.42, 0.9, 0);
+    shoulders.scale.set(0.95, 1.0, 0.92);
+    cg.add(shoulders);
+
+    const rump = new THREE.Mesh(track(new THREE.SphereGeometry(0.31, 10, 8)), cm);
+    rump.position.set(-0.46, 0.9, 0);
+    rump.scale.set(0.9, 0.98, 0.92);
+    cg.add(rump);
+
+    // Head pivot (grazes down toward grass)
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0.62, 1.02, 0);
+    const neck = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.34, 0.32)), cm);
+    neck.position.set(0.1, -0.04, 0);
+    neck.rotation.z = -0.25;
+    headPivot.add(neck);
+    const head = new THREE.Mesh(track(new THREE.BoxGeometry(0.4, 0.3, 0.28)), cm);
+    head.position.set(0.3, 0.04, 0);
+    headPivot.add(head);
+    const snout = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.16, 0.24)), muzzleMat);
+    snout.position.set(0.51, -0.02, 0);
+    headPivot.add(snout);
+    [-0.1, 0.1].forEach((hzOff) => {
+      const horn = new THREE.Mesh(track(new THREE.ConeGeometry(0.028, 0.14, 6)), hornMat);
+      horn.position.set(0.24, 0.23, hzOff);
+      horn.rotation.x = hzOff > 0 ? 0.55 : -0.55;
+      headPivot.add(horn);
+      const ear = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.06, 0.14)), cm);
+      ear.position.set(0.2, 0.12, hzOff * 1.9);
+      headPivot.add(ear);
+    });
+    cg.add(headPivot);
+
+    // 4 sturdy legs + hooves
+    [
+      [-0.4, 0.2],
+      [-0.4, -0.2],
+      [0.4, 0.2],
+      [0.4, -0.2],
+    ].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(cowLegGeo, cm);
+      leg.position.set(lx, 0.32, lz);
+      cg.add(leg);
+      const hoof = new THREE.Mesh(track(new THREE.CylinderGeometry(0.056, 0.06, 0.09, 6)), hoofMat);
+      hoof.position.set(lx, 0.045, lz);
+      cg.add(hoof);
+    });
+
+    // Tail
+    const tail = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.015, 0.52, 5)), hoofMat);
+    tail.position.set(-0.66, 0.72, 0);
+    tail.rotation.z = 0.2;
+    cg.add(tail);
+
+    const baseYaw = phase * 0.9;
+    cg.rotation.y = baseYaw;
+    group.add(cg);
+    animals.push({
+      root: cg,
+      headPivot,
+      tail,
+      homeX: hx,
+      homeZ: hz,
+      radius,
+      speed: 0.14 + (phase % 2) * 0.05,
+      phase,
+      baseYaw,
+    });
+  };
+
+  // 4 realistic grazing cows visible across the sunny meadow
+  addCow(-12.6, -5.2, 0.8, 0.75, false);
+  addCow(-15.8, -3.2, 2.2, 0.65, true);
+  addCow(-17.8, -0.8, 3.6, 0.72, false);
+  addCow(-14.0, 5.2, 5.0, 0.62, true);
+
+  // =========================================================================
+  // 9. DRIFTING SAKURA PETALS
+  // =========================================================================
   const petalCount = 72;
   const petalGeo = track(new THREE.PlaneGeometry(0.08, 0.055));
   const petalMat = track(
@@ -685,24 +1198,24 @@ export function buildJapaneseVillage(
       color: 0xffc7d8,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.86,
     })
   );
   const petalInst = new THREE.InstancedMesh(petalGeo, petalMat, petalCount);
   const petalDummy = new THREE.Object3D();
   const petalState = Array.from({ length: petalCount }, (_, i) => ({
-    x: -6.5 - ((i * 2.37) % 18),
-    y: 0.6 + ((i * 1.13) % 3.8),
-    z: -6.5 + ((i * 1.91) % 14),
-    speedY: 0.35 + (i % 5) * 0.08,
+    x: -6.2 - ((i * 2.37) % 20),
+    y: 0.6 + ((i * 1.13) % 4.4),
+    z: -8.5 + ((i * 1.91) % 16),
+    speedY: 0.32 + (i % 5) * 0.08,
     phase: i * 0.43,
   }));
   group.add(petalInst);
 
-  const update = (dt: number, elapsed: number, inDeepArena: boolean) => {
-    if (inDeepArena) return;
+  const update = (dt: number, elapsed: number, inLabOrArena: boolean) => {
+    if (inLabOrArena) return;
 
-    // Multi-frequency wind gust swaying every tree naturally
+    // Gentle breeze across all Japanese trees
     const globalGust = Math.sin(elapsed * 0.85) * 0.65 + Math.sin(elapsed * 1.9) * 0.35;
     for (let i = 0; i < windTrees.length; i++) {
       const wt = windTrees[i];
@@ -711,7 +1224,39 @@ export function buildJapaneseVillage(
       wt.canopy.rotation.x = Math.cos(elapsed * 1.15 + wt.phase) * wt.stiffness * 0.7;
     }
 
-    // Drifting sakura petals in the breeze
+    // Grazing & slow meandering animation for sheep and cows
+    for (let i = 0; i < animals.length; i++) {
+      const a = animals[i];
+      const t = elapsed * a.speed + a.phase;
+      const nx = a.homeX + Math.cos(t) * a.radius;
+      const nz = a.homeZ + Math.sin(t * 0.82) * a.radius * 0.75;
+      a.root.position.set(nx, getGroundHeight(nx, nz), nz);
+      a.root.rotation.y = Math.atan2(-Math.sin(t * 0.82) * 0.75, -Math.sin(t));
+      // Periodic head dip to graze grass
+      const graze = Math.max(0, Math.sin(elapsed * 0.9 + a.phase * 1.7));
+      a.headPivot.rotation.z = -graze * 0.52;
+      if (a.tail) {
+        a.tail.rotation.x = Math.sin(elapsed * 3.8 + a.phase) * 0.22;
+      }
+    }
+
+    // Circling koi fish in the pond
+    for (let i = 0; i < koiFish.length; i++) {
+      const k = koiFish[i];
+      const ang = elapsed * 0.48 + k.phase;
+      const kx = -11.4 + Math.cos(ang) * k.r;
+      const kz = 2.6 + Math.sin(ang) * k.r * 0.72;
+      k.mesh.position.set(kx, -0.305, kz);
+      k.mesh.rotation.y = -ang + Math.PI / 2;
+    }
+
+    // Soft drifting mist rings around Mt. Fuji
+    for (let i = 0; i < mistRings.length; i++) {
+      const mr = mistRings[i];
+      mr.position.z = (mr.userData.baseZ as number) + Math.sin(elapsed * 0.14 + (mr.userData.phase as number)) * 2.2;
+    }
+
+    // Drifting sakura petals
     const windDriftX = (0.35 + globalGust * 0.25) * dt;
     const windDriftZ = (0.55 + Math.cos(elapsed * 0.7) * 0.25) * dt;
     for (let i = 0; i < petalCount; i++) {
@@ -720,9 +1265,9 @@ export function buildJapaneseVillage(
       p.x -= windDriftX + Math.sin(elapsed * 2.2 + p.phase) * 0.18 * dt;
       p.z += windDriftZ + Math.cos(elapsed * 1.8 + p.phase) * 0.22 * dt;
       if (p.y < 0.05) {
-        p.y = 3.9 + (i % 3) * 0.4;
-        p.x = -6.5 - ((i * 2.37) % 18);
-        p.z = -6.5 + ((i * 1.91) % 14);
+        p.y = 4.5 + (i % 3) * 0.4;
+        p.x = -6.2 - ((i * 2.37) % 20);
+        p.z = -8.5 + ((i * 1.91) % 16);
       }
       petalDummy.position.set(p.x, p.y, p.z);
       petalDummy.rotation.set(elapsed * 1.8 + p.phase, elapsed * 1.3 + p.phase, elapsed * 2.1);
@@ -731,14 +1276,11 @@ export function buildJapaneseVillage(
     }
     petalInst.instanceMatrix.needsUpdate = true;
 
-    // Subtle koi pond shimmer
     pondMat.emissiveIntensity = 0.3 + Math.sin(elapsed * 1.8) * 0.06;
   };
 
   return {
     group,
-    windowCanvas,
-    windowTex,
     cottageWindowMats,
     pondMat,
     villageSmoke,

@@ -561,7 +561,7 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     new THREE.MeshStandardMaterial({ color: 0x3b4149, roughness: 0.86, metalness: 0.06 })
   );
   const brushedSteelMat = track(
-    new THREE.MeshPhysicalMaterial({ color: 0x9aa6b5, roughness: 0.22, metalness: 0.92, clearcoat: 0.45 })
+    new THREE.MeshStandardMaterial({ color: 0x9aa6b5, roughness: 0.22, metalness: 0.92 })
   );
   const cyanStripMat = track(
     new THREE.MeshStandardMaterial({ color: 0xbff5ff, emissive: 0x3ed7ff, emissiveIntensity: 2.3 })
@@ -576,12 +576,12 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     new THREE.MeshStandardMaterial({ color: 0xffaa44, emissive: 0xff8c24, emissiveIntensity: 2.4 })
   );
   const glassFinMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xa6e4ff,
       transparent: true,
       opacity: isSoftwareGl ? 0.16 : 0.1,
-      roughness: 0.06,
-      metalness: 0.1,
+      roughness: 0.08,
+      metalness: 0.12,
       depthWrite: false,
       side: THREE.DoubleSide,
     })
@@ -1013,7 +1013,7 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   // Recessed dark tinted upper control-room observation window
   const obsWindow = new THREE.Mesh(
     track(new THREE.PlaneGeometry(11.4, 2.4)),
-    track(new THREE.MeshPhysicalMaterial({ color: 0x0d141d, roughness: 0.08, metalness: 0.55 }))
+    track(new THREE.MeshStandardMaterial({ color: 0x0d141d, roughness: 0.08, metalness: 0.55 }))
   );
   obsWindow.position.set(0, 7.2, -DOME_RADIUS + 2.22);
   domeGroup.add(obsWindow);
@@ -1060,7 +1060,7 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   // 6. 12 REALISTIC AERIAL COMBAT DRONES (LOW, MID & 42M HIGH ALTITUDE!)
   // =========================================================================
   const droneShellMat = track(
-    new THREE.MeshPhysicalMaterial({ color: 0x3b4554, roughness: 0.24, metalness: 0.92, clearcoat: 0.9 })
+    new THREE.MeshStandardMaterial({ color: 0x3b4554, roughness: 0.24, metalness: 0.92 })
   );
   const droneTrimMat = track(
     new THREE.MeshStandardMaterial({ color: 0x161c24, roughness: 0.38, metalness: 0.85 })

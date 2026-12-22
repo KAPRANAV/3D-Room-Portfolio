@@ -2276,13 +2276,14 @@ export function RoomCanvas({
           rb.group.position.set(rx, 0, rz);
           rb.group.rotation.y = Math.atan2(-Math.sin(ang), Math.cos(ang));
 
-          // Character-space quaternion walk cycle so limbs swing naturally without twisting hands/knees
-          if (rb.doomBones) {
+          // Character-space quaternion walk cycle (only update world matrix once and skip when distant)
+          if (rb.doomBones && playerPos.z >= 10.0) {
             const db = rb.doomBones;
             const wPhase = elapsed * 4.4 + rb.phase;
             const swing = Math.sin(wPhase);
             const cosW = Math.cos(wPhase);
-            rb.group.getWorldQuaternion(_doomRootQ);
+            rb.group.updateWorldMatrix(true, false);
+            _doomRootQ.setFromRotationMatrix(rb.group.matrixWorld);
 
             const swingChar = (
               b: THREE.Bone | undefined,
@@ -2294,7 +2295,8 @@ export function RoomCanvas({
               if (!b || !b.parent) return;
               const rq = db.restQuat.get(b);
               if (!rq) return;
-              b.parent.getWorldQuaternion(_doomParentQ);
+              b.parent.updateWorldMatrix(false, false);
+              _doomParentQ.setFromRotationMatrix(b.parent.matrixWorld);
               _doomAxis.set(axX, axY, axZ).normalize().applyQuaternion(_doomRootQ).applyQuaternion(_doomParentQ.invert());
               _doomDeltaQ.setFromAxisAngle(_doomAxis, angle);
               b.quaternion.copy(_doomDeltaQ).multiply(rq);
@@ -2431,7 +2433,7 @@ export function RoomCanvas({
         sceneRefs.sunLight.castShadow = !inDeepArena;
       }
       sceneRefs.villageGroup.visible = !inDeepArena;
-      // Hide training dome exterior while inside the bedroom so only the pine forest is visible through the window.
+      // Hide training dome exterior while inside the bedroom so only the Japanese mountain village is visible through the window.
       // Keep lab.group.visible = true (all lights live on lab.group) so toggling domeGroup never triggers shader recompilation!
       const showDome = playerPos.z >= 3.2 && (playerPos.z >= 10.5 || s.trainingDoorOpen);
       sceneRefs.lab.domeGroup.visible = showDome;
