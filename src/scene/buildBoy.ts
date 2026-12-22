@@ -224,9 +224,10 @@ export function buildSuitUpStage(
   const root = new THREE.Group();
   root.position.set(0, 0, 8.5);
   root.rotation.y = Math.PI;
-  root.visible = false;
+  root.visible = true;
 
   const heroContainer = new THREE.Group();
+  heroContainer.visible = false;
   root.add(heroContainer);
 
   const boySkeleton = buildBoySkeleton();
@@ -409,11 +410,11 @@ export function buildSuitUpStage(
     });
   }
 
-  const stageLight = new THREE.PointLight(0xffffff, 4.6, 10.0, 1.4);
+  const stageLight = new THREE.PointLight(0xffffff, 0, 10.0, 1.4);
   stageLight.position.set(0.4, 2.8, 2.3);
   root.add(stageLight);
 
-  const rimLight = new THREE.PointLight(0x5eeaff, 3.2, 8.5, 1.4);
+  const rimLight = new THREE.PointLight(0x5eeaff, 0, 8.5, 1.4);
   rimLight.position.set(-0.7, 2.0, -1.4);
   root.add(rimLight);
 
@@ -595,7 +596,9 @@ export function buildSuitUpStage(
     activeArmor.parts.faceplate.visible = false;
     mountArmorToBones(activeArmor);
 
-    root.visible = true;
+    heroContainer.visible = true;
+    stageLight.intensity = 4.6;
+    rimLight.intensity = 3.2;
     soundEngine.playSuitEquip();
   };
 
@@ -604,7 +607,10 @@ export function buildSuitUpStage(
     const cb = onCompleteCb;
     activeSpec = null;
     onCompleteCb = null;
-    root.visible = false;
+    heroContainer.visible = false;
+    stageLight.intensity = 0;
+    rimLight.intensity = 0;
+    resetPose();
     cleanupArmor();
     if (spec && cb) cb(spec);
   };
@@ -618,7 +624,10 @@ export function buildSuitUpStage(
   const cancel = () => {
     activeSpec = null;
     onCompleteCb = null;
-    root.visible = false;
+    heroContainer.visible = false;
+    stageLight.intensity = 0;
+    rimLight.intensity = 0;
+    resetPose();
     cleanupArmor();
   };
 

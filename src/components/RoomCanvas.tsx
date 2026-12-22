@@ -557,15 +557,18 @@ export function RoomCanvas({
       assetsCompiled = true;
       const labRef = refsRef.current?.lab;
       const villageRef = refsRef.current?.villageGroup;
+      const handsRefCurr = handsRef.current;
       const prevLabVis = labRef?.group.visible ?? true;
       const prevDomeVis = labRef?.domeGroup.visible ?? true;
       const prevVillageVis = villageRef?.visible ?? true;
+      const prevHandsVis = handsRefCurr?.root.visible ?? false;
       const prevRobotVis = labRef?.robots.map((r) => r.group.visible) ?? [];
       const prevDroneVis = labRef?.drones.map((d) => d.group.visible) ?? [];
 
       if (labRef) {
         labRef.group.visible = true;
         labRef.domeGroup.visible = true;
+        labRef.setDomeLightsActive(true);
         labRef.robots.forEach((r) => {
           r.group.visible = r.alive;
         });
@@ -574,6 +577,7 @@ export function RoomCanvas({
         });
       }
       if (villageRef) villageRef.visible = true;
+      if (handsRefCurr) handsRefCurr.root.visible = true;
 
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
@@ -593,6 +597,7 @@ export function RoomCanvas({
       if (labRef) {
         labRef.group.visible = prevLabVis;
         labRef.domeGroup.visible = prevDomeVis;
+        labRef.setDomeLightsActive(prevDomeVis);
         labRef.robots.forEach((r, i) => {
           r.group.visible = prevRobotVis[i] ?? false;
         });
@@ -601,6 +606,7 @@ export function RoomCanvas({
         });
       }
       if (villageRef) villageRef.visible = prevVillageVis;
+      if (handsRefCurr) handsRefCurr.root.visible = prevHandsVis;
     };
 
     THREE.DefaultLoadingManager.onLoad = () => {
@@ -2370,13 +2376,11 @@ export function RoomCanvas({
         sceneRefs.sunLight.castShadow = !inDeepArena;
       }
       sceneRefs.villageGroup.visible = !inDeepArena;
-      // Hide training dome exterior while inside the bedroom so only the pine forest is visible through the window
-      sceneRefs.lab.domeGroup.visible = playerPos.z >= 3.2 && (playerPos.z >= 10.5 || s.trainingDoorOpen);
-      // Cull Armor Lab group when hidden behind closed doors or deep inside the Training Dome
-      sceneRefs.lab.group.visible =
-        (playerPos.z >= 3.2 && (!inDeepArena || s.trainingDoorOpen)) ||
-        s.doorOpen ||
-        suitUpStage.isActive();
+      // Hide training dome exterior while inside the bedroom so only the pine forest is visible through the window.
+      // Keep lab.group.visible = true (all lights live on lab.group) so toggling domeGroup never triggers shader recompilation!
+      const showDome = playerPos.z >= 3.2 && (playerPos.z >= 10.5 || s.trainingDoorOpen);
+      sceneRefs.lab.domeGroup.visible = showDome;
+      sceneRefs.lab.setDomeLightsActive(showDome);
       sceneRefs.updateCurtains(dt, s.curtainsClosed);
       sceneRefs.updateVillage(dt, elapsed, playerPos.z >= 3.2);
 

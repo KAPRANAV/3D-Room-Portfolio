@@ -74,6 +74,7 @@ export interface SciFiLabRefs {
   domeGroup: THREE.Group;
   domeMesh: THREE.Mesh;
   setSuitEquipped: (suitId: string | null) => void;
+  setDomeLightsActive: (active: boolean) => void;
   resetDrones: () => void;
   dispose: () => void;
 }
@@ -1029,11 +1030,13 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   obsWindow.position.set(0, 7.2, -DOME_RADIUS + 2.22);
   domeGroup.add(obsWindow);
 
-  // Moody tactical high-bay lighting for the 160m training dome
+  // Moody tactical high-bay lighting for the 160m training dome (attached to group, not domeGroup, so toggling domeGroup.visible never triggers shader recompilation)
+  const domeLights: { light: THREE.Light; baseIntensity: number }[] = [];
   const domeHighBayLight = new THREE.DirectionalLight(0xc8d8ea, 0.62);
   domeHighBayLight.position.set(14, 65, -20);
   domeHighBayLight.target.position.set(0, 0, 0);
-  domeGroup.add(domeHighBayLight, domeHighBayLight.target);
+  group.add(domeHighBayLight, domeHighBayLight.target);
+  domeLights.push({ light: domeHighBayLight, baseIntensity: 0.62 });
 
   [
     [0, 56.0, -18, 0xa8c4e0, 2.4, 190],
@@ -1041,8 +1044,9 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   ].forEach(([lx, ly, lz, color, intensity, dist]) => {
     const l = new THREE.PointLight(color, intensity, dist, 0.72);
     l.position.set(lx, ly, lz);
-    domeGroup.add(l);
+    group.add(l);
     labLights.push(l);
+    domeLights.push({ light: l, baseIntensity: intensity });
   });
 
   group.add(domeGroup);
@@ -1182,6 +1186,12 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     });
   };
 
+  const setDomeLightsActive = (active: boolean) => {
+    domeLights.forEach(({ light, baseIntensity }) => {
+      light.intensity = active ? baseIntensity : 0;
+    });
+  };
+
   const resetDrones = () => {
     drones.forEach((dr) => {
       dr.alive = true;
@@ -1230,6 +1240,7 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     domeGroup,
     domeMesh,
     setSuitEquipped,
+    setDomeLightsActive,
     resetDrones,
     dispose: () => {
       texSuite.dispose();
