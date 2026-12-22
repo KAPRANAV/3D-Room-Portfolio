@@ -69,6 +69,7 @@ export type PlayerZone = 'bedroom' | 'lab' | 'arena';
 
 interface RoomCanvasProps {
   isSeated: boolean;
+  paused?: boolean;
   pcOn: boolean;
   wallpaper: WallpaperId;
   mood: LightingMood;
@@ -340,6 +341,7 @@ const _chestOffset = new THREE.Vector3(0, -0.26, 0);
 
 export function RoomCanvas({
   isSeated,
+  paused = false,
   pcOn,
   wallpaper,
   mood,
@@ -382,6 +384,7 @@ export function RoomCanvas({
 
   const stateRef = useRef({
     isSeated,
+    paused,
     pcOn,
     wallpaper,
     mood,
@@ -405,6 +408,7 @@ export function RoomCanvas({
   useEffect(() => {
     stateRef.current = {
       isSeated,
+      paused,
       pcOn,
       wallpaper,
       mood,
@@ -1515,7 +1519,7 @@ export function RoomCanvas({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (stateRef.current.isSeated) return;
+      if (stateRef.current.isSeated || stateRef.current.paused) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
@@ -1576,7 +1580,7 @@ export function RoomCanvas({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (stateRef.current.isSeated) return;
+      if (stateRef.current.isSeated || stateRef.current.paused) return;
       soundEngine.unlock();
       if (e.button === 0) {
         isDragging = true;
@@ -1594,7 +1598,7 @@ export function RoomCanvas({
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (stateRef.current.isSeated) return;
+      if (stateRef.current.isSeated || stateRef.current.paused) return;
       if (isLocked) {
         yaw -= e.movementX * 0.0022;
         pitch -= e.movementY * 0.0022;
@@ -1624,7 +1628,7 @@ export function RoomCanvas({
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      if (stateRef.current.isSeated) return;
+      if (stateRef.current.isSeated || stateRef.current.paused) return;
       if (e.button === 0) {
         const wasClick = isDragging && !dragMoved;
         isDragging = false;
@@ -1727,8 +1731,8 @@ export function RoomCanvas({
         action: 'training-door',
         title: 'Training Dome Gate',
         hint: 'Press E · Open / Seal training room',
-        pos: new THREE.Vector3(0, 2.1, BLAST_DOOR_Z),
-        maxDist: 5.0,
+        pos: new THREE.Vector3(0, 2.05, BLAST_DOOR_Z),
+        maxDist: 8.8,
       },
     ];
     const tzOffsetMs = new Date().getTimezoneOffset() * 60000;
@@ -1783,6 +1787,14 @@ export function RoomCanvas({
       }
 
       const s = stateRef.current;
+      if (s.paused) {
+        soundEngine.setBeamSound(false);
+        soundEngine.setThrusterSound(false);
+        renderer.render(scene, camera);
+        if (isSoftwareGl) afterDraw(tick);
+        else frameId = requestAnimationFrame(tick);
+        return;
+      }
       const activeSuit = getActiveSuit();
 
       if (suitUpStage.isActive()) {

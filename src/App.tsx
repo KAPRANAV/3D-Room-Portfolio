@@ -45,6 +45,9 @@ export default function App() {
   // Sci-Fi Armor Lab, Openable Doors, Flight & Special Powers State
   const [doorOpen, setDoorOpen] = useState(false);
   const [trainingDoorOpen, setTrainingDoorOpen] = useState(false);
+  const [labNoteOpen, setLabNoteOpen] = useState(false);
+  const [labNoteStep, setLabNoteStep] = useState(0);
+  const [labNoteSeen, setLabNoteSeen] = useState(false);
   const [equippedSuitId, setEquippedSuitId] = useState<string | null>(null);
   const [suitUpSuitId, setSuitUpSuitId] = useState<string | null>(null);
   const [skipSuitUpSignal, setSkipSuitUpSignal] = useState(0);
@@ -302,6 +305,12 @@ export default function App() {
           setDoorOpen((prev) => {
             const next = !prev;
             soundEngine.playDoorOpen(next);
+            if (next && !labNoteSeen) {
+              if (document.pointerLockElement) document.exitPointerLock?.();
+              setLabNoteSeen(true);
+              setLabNoteStep(0);
+              setLabNoteOpen(true);
+            }
             return next;
           });
           break;
@@ -327,7 +336,7 @@ export default function App() {
           break;
       }
     },
-    [handleSitDown, equippedSuitId]
+    [handleSitDown, equippedSuitId, labNoteSeen]
   );
 
   const handleSuitUpComplete = useCallback((suitId: string) => {
@@ -378,6 +387,7 @@ export default function App() {
       {/* Dedicated WebGL 3D Bedroom + Nature Village + Sci-Fi Lab + 160m Test Bay Dome */}
       <RoomCanvas
         isSeated={isSeated}
+        paused={labNoteOpen}
         pcOn={pcOn}
         wallpaper={wallpaper}
         mood={mood}
@@ -635,8 +645,8 @@ export default function App() {
             )}
           </div>
 
-          {/* Proximity 3D pointer callouts pointing to Music Player, PC, Door, Curtains */}
-          {!musicOpen && callouts.length > 0 && (
+          {/* Proximity 3D pointer callouts pointing to Music Player, PC, Door, Curtains, Training Gate */}
+          {!musicOpen && !labNoteOpen && callouts.length > 0 && (
             <div className="fixed inset-0 pointer-events-none z-10 overflow-hidden">
               {callouts.map((c) => {
                 const isRight = c.side === 'right';
@@ -689,7 +699,7 @@ export default function App() {
             </div>
           )}
 
-          {hoverTarget && !musicOpen && (
+          {hoverTarget && !musicOpen && !labNoteOpen && (
             <div
               className="fixed bottom-6 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-md text-[12px] font-medium text-[#f8f5ef] whitespace-nowrap pointer-events-none"
               style={{
@@ -698,6 +708,95 @@ export default function App() {
               }}
             >
               Press <span className="font-mono font-semibold text-[#f4c98c]">E</span> or click · {hoverTarget.label}
+            </div>
+          )}
+
+          {/* First-time Armor Lab Guide Note (pauses & blurs background) */}
+          {labNoteOpen && (
+            <div
+              className="fixed inset-0 z-40 flex items-center justify-center p-4"
+              style={{
+                background: 'rgba(6, 9, 14, 0.55)',
+                backdropFilter: 'blur(10px)',
+                WebkitBackdropFilter: 'blur(10px)',
+              }}
+            >
+              {(() => {
+                const notes = [
+                  {
+                    tag: 'Step 1 of 3 · Armor Lab',
+                    title: 'Select & Equip a Suit',
+                    body: 'Walk into the suit room ahead, approach any armor bay, and press E (or click the suit) to equip it. Each suit comes with its own look, flight speed, and abilities.',
+                  },
+                  {
+                    tag: 'Step 2 of 3 · Training Ground',
+                    title: 'Enter the 160m Dome Arena',
+                    body: 'Walk to the Training Dome Gate at the far end of the suit room and press E to open it. Inside, you can test your suit against patrolling Doctor Doom enemies and aerial drones.',
+                  },
+                  {
+                    tag: 'Step 3 of 3 · Suit Controls',
+                    title: 'Fly & Use Suit Powers',
+                    body: 'Press F (or double-tap Space) to fly, hold Left Click to shoot energy beams, and press Q (Power), X (Tech), or V (Surge) to trigger special abilities. Press U anytime to remove the suit.',
+                  },
+                ];
+                const current = notes[labNoteStep];
+                const isLast = labNoteStep === notes.length - 1;
+                return (
+                  <div
+                    className="w-full max-w-[380px] rounded-xl p-5 text-[#f4f6f9] shadow-2xl space-y-4"
+                    style={{
+                      background: 'rgba(14, 18, 26, 0.94)',
+                      border: '1px solid rgba(126, 216, 255, 0.35)',
+                    }}
+                  >
+                    <div className="space-y-1">
+                      <div className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#8ad8ff]">
+                        {current.tag}
+                      </div>
+                      <h3 className="text-[17px] font-semibold tracking-tight text-white">
+                        {current.title}
+                      </h3>
+                    </div>
+
+                    <p className="text-[13px] leading-relaxed text-[#cfd6e0]">
+                      {current.body}
+                    </p>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                      <div className="flex items-center gap-1.5">
+                        {notes.map((_, i) => (
+                          <span
+                            key={i}
+                            className="h-1.5 rounded-full transition-all"
+                            style={{
+                              width: i === labNoteStep ? '18px' : '6px',
+                              background: i === labNoteStep ? '#7ed8ff' : 'rgba(255,255,255,0.22)',
+                            }}
+                          />
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setLabNoteOpen(false)}
+                          className="px-3 py-1.5 rounded-md text-[12px] font-medium text-[#d6dce6] bg-white/10 hover:bg-white/20 cursor-pointer"
+                        >
+                          Close
+                        </button>
+                        {!isLast && (
+                          <button
+                            type="button"
+                            onClick={() => setLabNoteStep((s) => Math.min(notes.length - 1, s + 1))}
+                            className="px-3.5 py-1.5 rounded-md text-[12px] font-semibold text-[#0a131c] bg-[#7ed8ff] hover:bg-[#9ce2ff] cursor-pointer"
+                          >
+                            Next
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
