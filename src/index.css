@@ -1,0 +1,188 @@
+@import "tailwindcss";
+
+:root {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  --win-font: 'Tahoma', 'MS Sans Serif', 'Segoe UI', Geneva, sans-serif;
+
+  /* Default Classic Windows 98 Theme tokens */
+  --win-face: #c0c0c0;
+  --win-light: #ffffff;
+  --win-hilight: #dfdfdf;
+  --win-shadow: #808080;
+  --win-dkshadow: #0a0a0a;
+  --win-title-active-a: #000080;
+  --win-title-active-b: #1084d0;
+  --win-title-active-text: #ffffff;
+  --win-title-inactive-a: #808080;
+  --win-title-inactive-b: #b5b5b5;
+  --win-title-inactive-text: #d4d0c8;
+  --win-text: #000000;
+  --win-text-muted: #444444;
+  --win-surface: #ffffff;
+  --win-surface-alt: #f2f2f0;
+  --win-accent: #000080;
+  --win-accent-text: #ffffff;
+  --win-desktop-bg: #008080;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+/* Retro Windows Classic OS Chrome */
+.win-root {
+  font-family: var(--win-font);
+  color: var(--win-text);
+  font-size: 12px;
+  line-height: 1.35;
+  -webkit-font-smoothing: none;
+}
+
+.win-window {
+  background: var(--win-face);
+  box-shadow:
+    inset 1px 1px 0 var(--win-light),
+    inset -1px -1px 0 var(--win-dkshadow),
+    inset 2px 2px 0 var(--win-hilight),
+    inset -2px -2px 0 var(--win-shadow),
+    0 10px 28px rgba(0, 0, 0, 0.36);
+}
+
+.win-bevel-out {
+  background: var(--win-face);
+  box-shadow:
+    inset 1px 1px 0 var(--win-light),
+    inset -1px -1px 0 var(--win-dkshadow),
+    inset 2px 2px 0 var(--win-hilight),
+    inset -2px -2px 0 var(--win-shadow);
+}
+
+.win-bevel-in {
+  background: var(--win-surface);
+  box-shadow:
+    inset 1px 1px 0 var(--win-shadow),
+    inset -1px -1px 0 var(--win-light),
+    inset 2px 2px 0 var(--win-dkshadow),
+    inset -2px -2px 0 var(--win-hilight);
+}
+
+.win-bevel-panel {
+  box-shadow:
+    inset 1px 1px 0 var(--win-shadow),
+    inset -1px -1px 0 var(--win-light);
+}
+
+.win-btn {
+  background: var(--win-face);
+  color: var(--win-text);
+  box-shadow:
+    inset 1px 1px 0 var(--win-light),
+    inset -1px -1px 0 var(--win-dkshadow),
+    inset 2px 2px 0 var(--win-hilight),
+    inset -2px -2px 0 var(--win-shadow);
+  cursor: pointer;
+}
+
+.win-btn:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.win-btn:active:not(:disabled),
+.win-btn-pressed {
+  box-shadow:
+    inset 1px 1px 0 var(--win-dkshadow),
+    inset -1px -1px 0 var(--win-light),
+    inset 2px 2px 0 var(--win-shadow);
+  padding-top: 1px;
+  padding-left: 1px;
+}
+
+.win-btn:disabled {
+  color: var(--win-shadow);
+  text-shadow: 1px 1px 0 var(--win-light);
+  cursor: not-allowed;
+}
+
+.win-titlebar-active {
+  background: linear-gradient(90deg, var(--win-title-active-a) 0%, var(--win-title-active-b) 100%);
+  color: var(--win-title-active-text);
+}
+
+.win-titlebar-inactive {
+  background: linear-gradient(90deg, var(--win-title-inactive-a) 0%, var(--win-title-inactive-b) 100%);
+  color: var(--win-title-inactive-text);
+}
+
+.win-scrollbar::-webkit-scrollbar {
+  width: 15px;
+  height: 15px;
+}
+
+.win-scrollbar::-webkit-scrollbar-track {
+  background: repeating-conic-gradient(var(--win-hilight) 0% 25%, var(--win-face) 0% 50%) 0 0 / 2px 2px;
+}
+
+.win-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--win-face);
+  box-shadow:
+    inset 1px 1px 0 var(--win-light),
+    inset -1px -1px 0 var(--win-dkshadow),
+    inset 2px 2px 0 var(--win-hilight),
+    inset -2px -2px 0 var(--win-shadow);
+}
+
+.win-desktop-icon-label {
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.92), 0 0 4px rgba(0, 0, 0, 0.65);
+}
+
+/* Subtle CRT scanline sheen inside Terminal */
+.crt-scanlines {
+  background-image: linear-gradient(
+    rgba(255, 255, 255, 0) 50%,
+    rgba(0, 0, 0, 0.16) 50%
+  );
+  background-size: 100% 3px;
+}
+
+/* Smooth fade-in for OS screen */
+@keyframes screenPowerOn {
+  0% {
+    opacity: 0;
+    transform: scale(0.985, 0.04);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1, 0.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+}
+
+.animate-crt-on {
+  animation: screenPowerOn 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes subtleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: subtleFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
