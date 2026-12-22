@@ -2132,10 +2132,13 @@ export function RoomCanvas({
       }
 
       // 5. Lab Hologram, 6 Walking Combat Mech Robots & 12 Drones
-      sceneRefs.lab.holoRings.forEach((ring, idx) => {
-        ring.rotation.y += dt * (idx === 1 ? -0.9 : 0.65);
-        ring.rotation.x += dt * (idx === 0 ? 0.35 : 0.18);
-      });
+      const showCombatEntities = playerPos.z >= 3.2 && (playerPos.z >= 10.5 || s.trainingDoorOpen);
+      if (playerPos.z >= 3.2 || s.doorOpen) {
+        sceneRefs.lab.holoRings.forEach((ring, idx) => {
+          ring.rotation.y += dt * (idx === 1 ? -0.9 : 0.65);
+          ring.rotation.x += dt * (idx === 0 ? 0.35 : 0.18);
+        });
+      }
 
       const _doomAxis = new THREE.Vector3();
       const _doomDeltaQ = new THREE.Quaternion();
@@ -2143,7 +2146,9 @@ export function RoomCanvas({
       const _doomRootQ = new THREE.Quaternion();
 
       sceneRefs.lab.robots.forEach((rb) => {
-        if (!rb.alive) return;
+        const visible = rb.alive && showCombatEntities;
+        if (rb.group.visible !== visible) rb.group.visible = visible;
+        if (!visible) return;
         rb.recoilOffset.multiplyScalar(Math.exp(-5.0 * dt));
         // Always face health bar toward player camera
         rb.hpGroup.lookAt(camera.position.x, rb.hpGroup.position.y, camera.position.z);
@@ -2226,7 +2231,9 @@ export function RoomCanvas({
       });
 
       sceneRefs.lab.drones.forEach((dr) => {
-        if (!dr.alive) return;
+        const visible = dr.alive && showCombatEntities;
+        if (dr.group.visible !== visible) dr.group.visible = visible;
+        if (!visible) return;
         dr.recoilOffset.multiplyScalar(Math.exp(-5.0 * dt));
         if (dr.stunTimer > 0) {
           dr.stunTimer -= dt;
@@ -2315,7 +2322,7 @@ export function RoomCanvas({
       }
       sceneRefs.villageGroup.visible = !inDeepArena;
       // Hide training dome exterior while inside the bedroom so only the pine forest is visible through the window
-      sceneRefs.lab.domeGroup.visible = playerPos.z >= 3.2 || s.doorOpen;
+      sceneRefs.lab.domeGroup.visible = playerPos.z >= 3.2 && (playerPos.z >= 10.5 || s.trainingDoorOpen);
       sceneRefs.updateCurtains(dt, s.curtainsClosed);
       sceneRefs.updateVillage(dt, elapsed, playerPos.z >= 3.2);
 

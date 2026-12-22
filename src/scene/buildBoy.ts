@@ -51,8 +51,26 @@ interface BoySkeleton {
  * bones so his arms & legs can spread wide in mid-air, return to normal, and bend
  * into an Iron Man superhero landing pose while keeping armor locked to every limb.
  */
+function toFloat32Attr(
+  attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  itemSize: number
+): THREE.Float32BufferAttribute {
+  const count = attr.count;
+  const arr = new Float32Array(count * itemSize);
+  for (let i = 0; i < count; i++) {
+    arr[i * itemSize] = attr.getX(i);
+    if (itemSize >= 2) arr[i * itemSize + 1] = attr.getY(i);
+    if (itemSize >= 3) arr[i * itemSize + 2] = attr.getZ(i);
+    if (itemSize >= 4) arr[i * itemSize + 3] = attr.getW(i);
+  }
+  return new THREE.Float32BufferAttribute(arr, itemSize);
+}
+
 function createSkinnedBoyFromMesh(sourceMesh: THREE.Mesh): THREE.SkinnedMesh {
   const geom = sourceMesh.geometry.clone();
+  if (geom.attributes.position) geom.setAttribute('position', toFloat32Attr(geom.attributes.position, 3));
+  if (geom.attributes.normal) geom.setAttribute('normal', toFloat32Attr(geom.attributes.normal, 3));
+  if (geom.attributes.uv) geom.setAttribute('uv', toFloat32Attr(geom.attributes.uv, 2));
   geom.applyMatrix4(sourceMesh.matrixWorld);
 
   const pos = geom.attributes.position;

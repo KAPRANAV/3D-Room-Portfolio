@@ -521,6 +521,21 @@ export function buildBedroomScene(
         return out;
       };
 
+      const toFloat32Attr = (
+        attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+        itemSize: number
+      ): THREE.Float32BufferAttribute => {
+        const count = attr.count;
+        const arr = new Float32Array(count * itemSize);
+        for (let i = 0; i < count; i++) {
+          arr[i * itemSize] = attr.getX(i);
+          if (itemSize >= 2) arr[i * itemSize + 1] = attr.getY(i);
+          if (itemSize >= 3) arr[i * itemSize + 2] = attr.getZ(i);
+          if (itemSize >= 4) arr[i * itemSize + 3] = attr.getW(i);
+        }
+        return new THREE.Float32BufferAttribute(arr, itemSize);
+      };
+
       forest.traverse((obj) => {
         if (!(obj as THREE.Mesh).isMesh) return;
         const m = obj as THREE.Mesh;
@@ -531,6 +546,14 @@ export function buildBedroomScene(
         m.geometry.computeBoundingBox();
         if (!m.geometry.boundingBox) return;
         tmpBox.copy(m.geometry.boundingBox).applyMatrix4(worldMat);
+        if (
+          Number.isNaN(tmpBox.min.x) ||
+          Number.isNaN(tmpBox.min.y) ||
+          Number.isNaN(tmpBox.min.z) ||
+          Number.isNaN(tmpBox.max.x)
+        ) {
+          return;
+        }
         tmpBox.getSize(tmpSize);
         tmpBox.getCenter(tmpCenter);
 
@@ -545,11 +568,14 @@ export function buildBedroomScene(
         }
 
         const g = m.geometry.clone();
-        g.applyMatrix4(worldMat);
         const keep = new Set(['position', 'normal', 'uv']);
         for (const attr of Object.keys(g.attributes)) {
           if (!keep.has(attr)) g.deleteAttribute(attr);
         }
+        if (g.attributes.position) g.setAttribute('position', toFloat32Attr(g.attributes.position, 3));
+        if (g.attributes.normal) g.setAttribute('normal', toFloat32Attr(g.attributes.normal, 3));
+        if (g.attributes.uv) g.setAttribute('uv', toFloat32Attr(g.attributes.uv, 2));
+        g.applyMatrix4(worldMat);
         const nonIdx = g.index ? g.toNonIndexed() : g;
         if (g !== nonIdx) g.dispose();
 
@@ -558,6 +584,11 @@ export function buildBedroomScene(
           finalGeo = filterTerrainTriangles(nonIdx);
           nonIdx.dispose();
           if (!finalGeo) return;
+        }
+        finalGeo.computeBoundingSphere();
+        if (!finalGeo.boundingSphere || Number.isNaN(finalGeo.boundingSphere.radius)) {
+          finalGeo.dispose();
+          return;
         }
 
         const list = buckets.get(mat) ?? [];
