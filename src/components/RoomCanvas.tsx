@@ -308,6 +308,10 @@ const _quat = new THREE.Quaternion();
 const _ndc = new THREE.Vector2();
 const _colorTmp = new THREE.Color();
 const _muzzleR = new THREE.Vector3();
+const _doomAxis = new THREE.Vector3();
+const _doomDeltaQ = new THREE.Quaternion();
+const _doomParentQ = new THREE.Quaternion();
+const _doomRootQ = new THREE.Quaternion();
 const _muzzleL = new THREE.Vector3();
 const _chestOrigin = new THREE.Vector3();
 const _aimEnd = new THREE.Vector3();
@@ -511,7 +515,7 @@ export function RoomCanvas({
     camera.rotation.order = 'YXZ';
     scene.add(camera);
 
-    const maxPixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5);
+    const maxPixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.25);
     let currentPixelRatio = maxPixelRatio;
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
@@ -547,7 +551,60 @@ export function RoomCanvas({
         onLoadProgress?.(Math.min(98, Math.round((loaded / total) * 100)));
       }
     };
+    let assetsCompiled = false;
+    const prewarmScene = () => {
+      if (disposed || isSoftwareGl || assetsCompiled) return;
+      assetsCompiled = true;
+      const labRef = refsRef.current?.lab;
+      const villageRef = refsRef.current?.villageGroup;
+      const prevLabVis = labRef?.group.visible ?? true;
+      const prevDomeVis = labRef?.domeGroup.visible ?? true;
+      const prevVillageVis = villageRef?.visible ?? true;
+      const prevRobotVis = labRef?.robots.map((r) => r.group.visible) ?? [];
+      const prevDroneVis = labRef?.drones.map((d) => d.group.visible) ?? [];
+
+      if (labRef) {
+        labRef.group.visible = true;
+        labRef.domeGroup.visible = true;
+        labRef.robots.forEach((r) => {
+          r.group.visible = r.alive;
+        });
+        labRef.drones.forEach((d) => {
+          d.group.visible = d.alive;
+        });
+      }
+      if (villageRef) villageRef.visible = true;
+
+      scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mat = (obj as THREE.Mesh).material;
+          const mats = Array.isArray(mat) ? mat : [mat];
+          mats.forEach((m) => {
+            if (!m) return;
+            const sm = m as THREE.MeshStandardMaterial;
+            [sm.map, sm.normalMap, sm.roughnessMap, sm.metalnessMap, sm.emissiveMap, sm.aoMap].forEach((t) => {
+              if (t) renderer.initTexture(t);
+            });
+          });
+        }
+      });
+      renderer.compile(scene, camera);
+
+      if (labRef) {
+        labRef.group.visible = prevLabVis;
+        labRef.domeGroup.visible = prevDomeVis;
+        labRef.robots.forEach((r, i) => {
+          r.group.visible = prevRobotVis[i] ?? false;
+        });
+        labRef.drones.forEach((d, i) => {
+          d.group.visible = prevDroneVis[i] ?? false;
+        });
+      }
+      if (villageRef) villageRef.visible = prevVillageVis;
+    };
+
     THREE.DefaultLoadingManager.onLoad = () => {
+      prewarmScene();
       assetsLoaded = true;
       maybeReady();
     };
@@ -1583,13 +1640,10 @@ export function RoomCanvas({
       if (!isSoftwareGl && rawDtMs < 200) {
         avgFrameMs = avgFrameMs * 0.92 + rawDtMs * 0.08;
         perfSampleCount++;
-        if (perfSampleCount >= 45) {
+        if (perfSampleCount >= 60) {
           perfSampleCount = 0;
-          if (avgFrameMs > 26 && currentPixelRatio > 1.0) {
+          if (avgFrameMs > 30 && currentPixelRatio > 1.0) {
             currentPixelRatio = Math.max(1.0, +(currentPixelRatio - 0.15).toFixed(2));
-            renderer.setPixelRatio(currentPixelRatio);
-          } else if (avgFrameMs < 15 && currentPixelRatio < maxPixelRatio) {
-            currentPixelRatio = Math.min(maxPixelRatio, +(currentPixelRatio + 0.1).toFixed(2));
             renderer.setPixelRatio(currentPixelRatio);
           }
         }
@@ -2140,11 +2194,6 @@ export function RoomCanvas({
         });
       }
 
-      const _doomAxis = new THREE.Vector3();
-      const _doomDeltaQ = new THREE.Quaternion();
-      const _doomParentQ = new THREE.Quaternion();
-      const _doomRootQ = new THREE.Quaternion();
-
       sceneRefs.lab.robots.forEach((rb) => {
         const visible = rb.alive && showCombatEntities;
         if (rb.group.visible !== visible) rb.group.visible = visible;
@@ -2323,6 +2372,11 @@ export function RoomCanvas({
       sceneRefs.villageGroup.visible = !inDeepArena;
       // Hide training dome exterior while inside the bedroom so only the pine forest is visible through the window
       sceneRefs.lab.domeGroup.visible = playerPos.z >= 3.2 && (playerPos.z >= 10.5 || s.trainingDoorOpen);
+      // Cull Armor Lab group when hidden behind closed doors or deep inside the Training Dome
+      sceneRefs.lab.group.visible =
+        (playerPos.z >= 3.2 && (!inDeepArena || s.trainingDoorOpen)) ||
+        s.doorOpen ||
+        suitUpStage.isActive();
       sceneRefs.updateCurtains(dt, s.curtainsClosed);
       sceneRefs.updateVillage(dt, elapsed, playerPos.z >= 3.2);
 
