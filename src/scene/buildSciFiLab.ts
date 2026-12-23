@@ -564,22 +564,22 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     new THREE.MeshStandardMaterial({ color: 0x9aa6b5, roughness: 0.22, metalness: 0.92 })
   );
   const cyanStripMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x8ad6e8, emissive: 0x2692b3, emissiveIntensity: 0.55 })
+    new THREE.MeshStandardMaterial({ color: 0x8ad6e8, emissive: 0x2692b3, emissiveIntensity: 0.3 })
   );
   const amberStripMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xdcc4a0, emissive: 0xb8702c, emissiveIntensity: 0.5 })
+    new THREE.MeshStandardMaterial({ color: 0xdcc4a0, emissive: 0xb8702c, emissiveIntensity: 0.26 })
   );
   const bayLightMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xe3e8ee, emissive: 0xc2cdd8, emissiveIntensity: 0.9, roughness: 0.28 })
+    new THREE.MeshStandardMaterial({ color: 0xe3e8ee, emissive: 0xc2cdd8, emissiveIntensity: 0.5, roughness: 0.28 })
   );
   const blastDoorLedMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xe09638, emissive: 0xb86418, emissiveIntensity: 0.8 })
+    new THREE.MeshStandardMaterial({ color: 0xe09638, emissive: 0xb86418, emissiveIntensity: 0.48 })
   );
   const glassFinMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xa6e4ff,
       transparent: true,
-      opacity: isSoftwareGl ? 0.16 : 0.1,
+      opacity: isSoftwareGl ? 0.08 : 0.05,
       roughness: 0.08,
       metalness: 0.12,
       depthWrite: false,
@@ -769,8 +769,8 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   hallSign.position.set(-1.75, 2.75, LAB_MIN_Z + 0.05);
   group.add(hallSign);
 
-  // Single clean neutral overhead key light for the Suit Room (RoomEnvironment provides natural fill)
-  const holoConsoleLight = new THREE.PointLight(0xedf2f7, 1.85, 18.0, 1.4);
+  // Single clean neutral overhead key light for the Suit Room (low haze, crisp contrast)
+  const holoConsoleLight = new THREE.PointLight(0xedf2f7, 0.75, 13.0, 2.0);
   holoConsoleLight.position.set(0, 3.65, 8.2);
   group.add(holoConsoleLight);
   labLights.push(holoConsoleLight);
@@ -801,7 +801,7 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     bay.add(pedTop);
 
     const ringMat = track(
-      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: spec.reactor, emissiveIntensity: 0.72 })
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: spec.reactor, emissiveIntensity: 0.42 })
     );
     const pedRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.72, 0.022, 8, 32)), ringMat);
     pedRing.rotation.x = Math.PI / 2;
@@ -1145,7 +1145,7 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
       bay.equipped = isEquipped;
       bay.suitGroup.visible = !isEquipped;
       if (bay.spotLight) bay.spotLight.intensity = isEquipped ? 0.85 : 2.8;
-      bay.ringMat.emissiveIntensity = isEquipped ? 0.25 : 0.72;
+      bay.ringMat.emissiveIntensity = isEquipped ? 0.16 : 0.42;
       const hitObj = interactables.find((o) => o.userData.action === `suit:${bay.spec.id}`);
       if (hitObj) {
         hitObj.userData.label = isEquipped

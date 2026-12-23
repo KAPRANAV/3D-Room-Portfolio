@@ -555,7 +555,7 @@ export function RoomCanvas({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 0.94;
     renderer.setPixelRatio(currentPixelRatio);
     renderer.shadowMap.enabled = qualityProfile.shadowsEnabled;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1022,20 +1022,20 @@ export function RoomCanvas({
     const checkCollision = (x: number, z: number, y: number, r: number): boolean => {
       const doorOpenNow = stateRef.current.doorOpen;
       const blastOpenNow = stateRef.current.trainingDoorOpen;
-      const inDoorwayX = x > DOOR_MIN_X + r * 0.3 && x < DOOR_MAX_X - r * 0.3;
+      const inDoorwayX = x > DOOR_MIN_X + r * 0.05 && x < DOOR_MAX_X - r * 0.05;
       const inBlastX = x > -BLAST_DOOR_HALF_W + r * 0.65 && x < BLAST_DOOR_HALF_W - r * 0.65;
 
       if (z < ROOM_D / 2) {
         const halfW = ROOM_W / 2 - r - 0.05;
         const minZ = -ROOM_D / 2 + r + 0.05;
         if (x < -halfW || x > halfW || z < minZ) return true;
-        if (z > ROOM_D / 2 - r - 0.04 && !(doorOpenNow && inDoorwayX)) return true;
+        if (z > ROOM_D / 2 - r && !(doorOpenNow && inDoorwayX)) return true;
         return checkColliderList(x, z, y, r, sceneRefs.colliders);
       }
 
       if (z < BLAST_DOOR_Z) {
         if (x < LAB_MIN_X + r + 0.08 || x > LAB_MAX_X - r - 0.08) return true;
-        if (z < ROOM_D / 2 + r + 0.04 && !(doorOpenNow && inDoorwayX)) return true;
+        if (z < ROOM_D / 2 + r && !(doorOpenNow && inDoorwayX)) return true;
         if (z > BLAST_DOOR_Z - r - 0.16 && !(blastOpenNow && inBlastX)) return true;
         return checkColliderList(x, z, y, r, sceneRefs.lab.colliders);
       }
@@ -1618,7 +1618,7 @@ export function RoomCanvas({
       if (e.code === 'KeyV' && !e.repeat) {
         triggerOverdrive();
       }
-      if (e.code === 'KeyE') {
+      if (e.code === 'KeyE' && !e.repeat) {
         const t = performRaycast();
         if (t) triggerTarget(t);
         else {
@@ -2151,7 +2151,7 @@ export function RoomCanvas({
           currentZone = nextZone;
           stateRef.current.onZoneChange(nextZone);
         }
-        const desiredEnv = nextZone === 'bedroom' ? sceneRefs.bedroomEnvIntensity : 0.88;
+        const desiredEnv = nextZone === 'bedroom' ? sceneRefs.bedroomEnvIntensity : 0.36;
         scene.environmentIntensity = THREE.MathUtils.damp(scene.environmentIntensity, desiredEnv, 4.5, dt);
 
         if (playerPos.z < ROOM_D / 2) {

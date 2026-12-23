@@ -280,7 +280,7 @@ export function buildWeatherSky(): WeatherSkyRefs {
       scene.background = labBgColor;
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.setHex(0x090d14);
-        scene.fog.density = 0.0005; // Crystal clear inside Armor Lab & Training Room
+        scene.fog.density = 0.0; // Completely clear inside Armor Lab & Training Room
       }
       return;
     }
@@ -361,7 +361,7 @@ export function buildWeatherSky(): WeatherSkyRefs {
     scene.background = tmpFog;
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.copy(tmpFog);
-      scene.fog.density = 0.0008 + stormy * 0.0018;
+      scene.fog.density = 0.00018 + stormy * 0.00045;
     }
 
     const indoorDim = allLightsOff ? 0.35 : partialDim ? 0.75 : 1.0;
@@ -370,9 +370,9 @@ export function buildWeatherSky(): WeatherSkyRefs {
     sunLight.position.set(-14.0, sunY, 2.2);
     hemiLight.color.copy(tmpMid);
     hemiLight.groundColor.setHex(nightBlend > 0.5 ? 0x161924 : 0x4f4134);
-    hemiLight.intensity = (nightBlend > 0.5 ? 0.32 : 0.8) * indoorDim;
+    hemiLight.intensity = (nightBlend > 0.5 ? 0.24 : 0.55) * indoorDim;
     rimLight.intensity = 0;
-    moteMat.opacity = allLightsOff ? 0.04 : nightBlend > 0.5 ? 0.08 : 0.18;
+    moteMat.opacity = allLightsOff ? 0.02 : nightBlend > 0.5 ? 0.04 : 0.07;
 
     // Rain & Thunderstorm
     const rainActive = weather === 'rain' || weather === 'thunder';

@@ -1964,7 +1964,7 @@ export function buildBedroomScene(
   const moteGeo = track(new THREE.BufferGeometry());
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
   const moteMat = track(
-    new THREE.PointsMaterial({ color: 0xffe4b8, size: 0.024, transparent: true, opacity: 0.42, depthWrite: false })
+    new THREE.PointsMaterial({ color: 0xffe4b8, size: 0.018, transparent: true, opacity: 0.12, depthWrite: false })
   );
   const dustPoints = new THREE.Points(moteGeo, moteMat);
   scene.add(dustPoints);
@@ -2048,8 +2048,9 @@ export function buildBedroomScene(
       japaneseVillage.update(dt, elapsed, inLabOrArena, sunLight, hemiLight, scene.fog);
       if (!inLabOrArena) {
         const curtainScale = curtainBlend > 0.05 ? 1 - curtainBlend * 0.72 : 1;
-        sunLight.intensity *= 0.62 * curtainScale;
-        hemiLight.intensity *= 0.56;
+        sunLight.intensity *= 0.48 * curtainScale;
+        hemiLight.intensity *= 0.34;
+        moteMat.opacity *= 0.55;
         if (curtainBlend > 0.05) {
           moteMat.opacity *= 1 - curtainBlend * 0.75;
         }
@@ -2090,7 +2091,7 @@ export function buildBedroomScene(
     secondaryScreenTex,
     secondaryScreenMat,
     pcFrontGlassMat,
-    bedroomEnvIntensity: 0.44,
+    bedroomEnvIntensity: 0.26,
     updateMood: (mood, roomLightOn) => {
       curMood = mood;
       curCeilingOn = roomLightOn;
@@ -2134,19 +2135,19 @@ export function buildBedroomScene(
     const allLightsOff = !curCeilingOn && !curDeskOn && !curNightOn;
     const partialDim = !curCeilingOn && (curDeskOn || curNightOn);
 
-    deskLampLight.intensity = curDeskOn ? 0.6 : 0;
-    deskLampBulbMat.emissiveIntensity = curDeskOn ? 0.62 : 0;
-    nightLampLight.intensity = curNightOn ? 0.52 : 0;
-    nightLampBulbMat.emissiveIntensity = curNightOn ? 0.52 : 0;
+    deskLampLight.intensity = curDeskOn ? 0.44 : 0;
+    deskLampBulbMat.emissiveIntensity = curDeskOn ? 0.48 : 0;
+    nightLampLight.intensity = curNightOn ? 0.38 : 0;
+    nightLampBulbMat.emissiveIntensity = curNightOn ? 0.4 : 0;
 
     if (!(scene.fog instanceof THREE.FogExp2)) {
-      scene.fog = new THREE.FogExp2(0x9b5a3d, 0.0008);
+      scene.fog = new THREE.FogExp2(0x9b5a3d, 0.00018);
     }
-    ceilingLight.intensity = curCeilingOn ? 0.52 : 0;
-    refsObj.bedroomEnvIntensity = allLightsOff ? 0.04 : partialDim ? 0.18 : 0.44;
+    ceilingLight.intensity = curCeilingOn ? 0.36 : 0;
+    refsObj.bedroomEnvIntensity = allLightsOff ? 0.03 : partialDim ? 0.12 : 0.26;
 
     ceilingDiscMats.forEach((m) => {
-      m.emissiveIntensity = curCeilingOn ? 0.16 : 0.0;
+      m.emissiveIntensity = curCeilingOn ? 0.1 : 0.0;
     });
   }
 
