@@ -566,7 +566,9 @@ export function RoomCanvas({
     container.appendChild(renderer.domElement);
 
     // Direct sharp rendering with native ACES Filmic tone mapping (no hazy bloom passes!)
+    let contextLost = false;
     const renderFrame = () => {
+      if (contextLost || disposed) return;
       renderer.render(scene, camera);
     };
 
@@ -577,15 +579,32 @@ export function RoomCanvas({
 
     let sceneCompiled = false;
     let assetsLoaded = false;
+    let readyFired = false;
     const maybeReady = () => {
-      if (!disposed && sceneCompiled && assetsLoaded) {
+      if (!disposed && !readyFired && sceneCompiled && assetsLoaded) {
+        readyFired = true;
         onLoadProgress?.(100);
         onReady?.();
       }
     };
+    // Safety fallback so a stalled/offline remote asset can never freeze the loading screen forever.
+    const readyFallbackTimer = window.setTimeout(() => {
+      if (!disposed && !readyFired) {
+        assetsLoaded = true;
+        sceneCompiled = true;
+        prewarmScene();
+        maybeReady();
+      }
+    }, 8000);
     THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => {
       if (!disposed && total > 0) {
         onLoadProgress?.(Math.min(98, Math.round((loaded / total) * 100)));
+      }
+    };
+    THREE.DefaultLoadingManager.onError = () => {
+      if (!disposed && !readyFired) {
+        assetsLoaded = true;
+        maybeReady();
       }
     };
     let assetsCompiled = false;
@@ -649,9 +668,29 @@ export function RoomCanvas({
           });
         }
       });
-      // Compile AND execute one warm-up render so ANGLE/D3D11 finishes all lazy shader linking during load
+      // Pre-upload all armor suit panel maps so equipping any suit after Suit-Up never stalls on texture upload.
+      if (refsRef.current) {
+        const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        ARMOR_SUITS.forEach((s) => {
+          const p = refsRef.current!.lab.texSuite.createPanelSet(s.primary, aniso);
+          const sec = refsRef.current!.lab.texSuite.createPanelSet(s.secondary, aniso);
+          renderer.initTexture(p.map);
+          renderer.initTexture(p.bumpMap);
+          renderer.initTexture(p.roughnessMap);
+          renderer.initTexture(sec.map);
+        });
+      }
+      // Compile AND execute warm-up renders (bedroom + lab/dome angle) so ANGLE/D3D11 finishes all lazy
+      // shader linking & VBO uploads during load instead of hitching when doors first open.
+      const prevCamPos = camera.position.clone();
+      const prevCamQuat = camera.quaternion.clone();
       renderer.compile(scene, camera);
       renderer.render(scene, camera);
+      camera.position.set(0, 1.85, 6.2);
+      camera.lookAt(0, 1.8, 22);
+      renderer.render(scene, camera);
+      camera.position.copy(prevCamPos);
+      camera.quaternion.copy(prevCamQuat);
 
       prevFrustum.forEach(({ obj, fc }) => {
         obj.frustumCulled = fc;
@@ -868,10 +907,10 @@ export function RoomCanvas({
       boostNoticeTimer = dur;
     };
 
+    let lastTelemetrySig = '';
     const emitTelemetry = (force = false) => {
       const now = performance.now();
-      if (!force && now - lastTelemetryEmit < 90) return;
-      lastTelemetryEmit = now;
+      if (!force && now - lastTelemetryEmit < 120) return;
       const suit = getActiveSuit();
       const dronesAlive = sceneRefs.lab.drones.filter((d) => d.alive).length;
       const robotsAlive = sceneRefs.lab.robots.filter((r) => r.alive).length;
@@ -879,6 +918,19 @@ export function RoomCanvas({
       const techCdPct = suit ? Math.max(0, Math.min(1, techniqueCooldownLeft / suit.techniqueCooldown)) : 0;
       const odCdPct = suit ? Math.max(0, Math.min(1, overdriveCooldownLeft / suit.overdriveCooldown)) : 0;
       const speed = Math.hypot(playerVel.x, playerVel.y, playerVel.z);
+      const altitude = Math.max(0, +(playerPos.y - EYE_HEIGHT).toFixed(1));
+      const speedRounded = +speed.toFixed(1);
+      const beamActive = isFiringBeam || unibeamTimer > 0 || lanceTimer > 0;
+      const abilityReady = abilityCooldownLeft <= 0.01;
+      const techniqueReady = techniqueCooldownLeft <= 0.01;
+      const overdriveActive = overdriveTimer > 0;
+      const overdriveReady = overdriveCooldownLeft <= 0.01;
+
+      const sig = `${score}|${hits}|${dronesAlive}|${robotsAlive}|${wave}|${isFlying ? 1 : 0}|${altitude}|${speedRounded}|${beamActive ? 1 : 0}|${abilityReady ? 1 : 0}|${Math.round(cdPct * 100)}|${activeAbilityLabel ?? ''}|${techniqueReady ? 1 : 0}|${Math.round(techCdPct * 100)}|${overdriveActive ? 1 : 0}|${overdriveReady ? 1 : 0}|${Math.round(odCdPct * 100)}|${boostNotice ?? ''}`;
+      if (!force && sig === lastTelemetrySig) return;
+      lastTelemetrySig = sig;
+      lastTelemetryEmit = now;
+
       stateRef.current.onTelemetryChange({
         score,
         hits,
@@ -888,16 +940,16 @@ export function RoomCanvas({
         totalRobots: sceneRefs.lab.robots.length,
         wave,
         flying: isFlying,
-        altitude: Math.max(0, +(playerPos.y - EYE_HEIGHT).toFixed(1)),
-        speed: +speed.toFixed(1),
-        beamActive: isFiringBeam || unibeamTimer > 0 || lanceTimer > 0,
-        abilityReady: abilityCooldownLeft <= 0.01,
+        altitude,
+        speed: speedRounded,
+        beamActive,
+        abilityReady,
         abilityCooldownPct: cdPct,
         abilityActiveLabel: activeAbilityLabel,
-        techniqueReady: techniqueCooldownLeft <= 0.01,
+        techniqueReady,
         techniqueCooldownPct: techCdPct,
-        overdriveActive: overdriveTimer > 0,
-        overdriveReady: overdriveCooldownLeft <= 0.01,
+        overdriveActive,
+        overdriveReady,
         overdriveCooldownPct: odCdPct,
         boostNotice,
       });
@@ -1678,6 +1730,16 @@ export function RoomCanvas({
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
+      contextLost = true;
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      lastTime = performance.now();
+      try {
+        renderer.compile(scene, camera);
+      } catch {
+        // ignore transient compile error on restore
+      }
     };
 
     const onBlur = () => {
@@ -1697,6 +1759,7 @@ export function RoomCanvas({
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
     let frameId = 0;
     let lastTime = performance.now();
@@ -1706,7 +1769,10 @@ export function RoomCanvas({
     let perfSampleCount = 0;
     let lastClockUpdate = 0;
     let lastCalloutEmit = 0;
+    let lastCalloutSig = '';
     let hadCallouts = false;
+    let lastShowDome: boolean | null = null;
+    let lastBlastLedOpen: boolean | null = null;
     const _calloutTmp = new THREE.Vector3();
     const CALLOUT_ANCHORS: {
       id: string;
@@ -1715,47 +1781,94 @@ export function RoomCanvas({
       hint: string;
       pos: THREE.Vector3;
       maxDist: number;
+      zone?: 'bedroom' | 'lab';
     }[] = [
-      {
-        id: 'music',
-        action: 'vinyl',
-        title: 'Music Player',
-        hint: 'Press E · Play music or pick a song',
-        pos: new THREE.Vector3(-3.76, 1.08, 2.46),
-        maxDist: 3.1,
-      },
       {
         id: 'pc',
         action: 'pc-sit',
-        title: 'Gaming PC',
-        hint: 'Press E · Sit down & open portfolio desktop',
+        title: 'Computer',
+        hint: 'Open portfolio desktop',
         pos: new THREE.Vector3(-0.1, 1.18, -2.95),
-        maxDist: 3.2,
+        maxDist: 7.2,
+        zone: 'bedroom',
+      },
+      {
+        id: 'music',
+        action: 'vinyl',
+        title: 'Audio',
+        hint: 'Play music or pick a song',
+        pos: new THREE.Vector3(-3.76, 1.08, 2.46),
+        maxDist: 7.2,
+        zone: 'bedroom',
       },
       {
         id: 'door',
         action: 'door-toggle',
-        title: 'Armor Lab Door',
-        hint: 'Press E · Open / Close door',
+        title: 'Door',
+        hint: 'Open armor lab',
         pos: new THREE.Vector3(-1.75, 1.32, 3.55),
-        maxDist: 3.2,
+        maxDist: 7.2,
+        zone: 'bedroom',
       },
       {
         id: 'curtain',
         action: 'curtain-toggle',
         title: 'Curtains',
-        hint: 'Press E · Open / Close curtains',
+        hint: 'Open or close curtains',
         pos: new THREE.Vector3(-4.04, 1.65, -0.15),
-        maxDist: 3.2,
+        maxDist: 7.2,
+        zone: 'bedroom',
+      },
+      {
+        id: 'desk-lamp',
+        action: 'desk-lamp',
+        title: 'Desk Lamp',
+        hint: 'Toggle light',
+        pos: new THREE.Vector3(-0.94, 1.08, -2.81),
+        maxDist: 4.8,
+        zone: 'bedroom',
+      },
+      {
+        id: 'night-lamp',
+        action: 'night-lamp',
+        title: 'Bedside Lamp',
+        hint: 'Toggle light',
+        pos: new THREE.Vector3(3.72, 0.94, -0.08),
+        maxDist: 6.2,
+        zone: 'bedroom',
+      },
+      {
+        id: 'ceiling-light',
+        action: 'ceiling-light',
+        title: 'Light Switch',
+        hint: 'Toggle room light',
+        pos: new THREE.Vector3(-1.02, 1.28, ROOM_D / 2 - 0.04),
+        maxDist: 4.6,
+        zone: 'bedroom',
       },
       {
         id: 'training-door',
         action: 'training-door',
-        title: 'Training Dome Gate',
-        hint: 'Press E · Open / Seal training room',
+        title: 'Training Gate',
+        hint: 'Open training dome',
         pos: new THREE.Vector3(0, 2.05, BLAST_DOOR_Z),
-        maxDist: 8.8,
+        maxDist: 10.5,
+        zone: 'lab',
       },
+      ...sceneRefs.lab.suitBays.map((bay) => {
+        const bayPos = new THREE.Vector3();
+        bay.suitGroup.getWorldPosition(bayPos);
+        bayPos.y = 1.55;
+        return {
+          id: `suit-${bay.spec.id}`,
+          action: `suit:${bay.spec.id}` as InteractiveAction,
+          title: bay.spec.mark,
+          hint: `Equip ${bay.spec.name}`,
+          pos: bayPos,
+          maxDist: 5.5,
+          zone: 'lab' as const,
+        };
+      }),
     ];
     const tzOffsetMs = new Date().getTimezoneOffset() * 60000;
 
@@ -1809,10 +1922,25 @@ export function RoomCanvas({
       }
 
       const s = stateRef.current;
-      if (s.paused) {
+      // While the user is seated inside the fullscreen Virtual Desktop / web browser,
+      // skip expensive 3D WebGL scene rendering so CPU/GPU stay 100% responsive for browsing.
+      if (s.isSeated) {
         soundEngine.setBeamSound(false);
         soundEngine.setThrusterSound(false);
-        renderFrame();
+        if (hadCallouts && s.onCalloutsChange) {
+          hadCallouts = false;
+          lastCalloutSig = '';
+          s.onCalloutsChange([]);
+        }
+        frameId = window.setTimeout(() => {
+          if (!disposed) tick();
+        }, 120);
+        return;
+      }
+      if (s.paused || contextLost) {
+        soundEngine.setBeamSound(false);
+        soundEngine.setThrusterSound(false);
+        if (!contextLost) renderFrame();
         if (isSoftwareGl) afterDraw(tick);
         else frameId = requestAnimationFrame(tick);
         return;
@@ -1921,8 +2049,11 @@ export function RoomCanvas({
         4.2,
         dt
       );
-      sceneRefs.lab.blastDoorLedMat.color.setHex(s.trainingDoorOpen ? 0x5eeaff : 0xffaa44);
-      sceneRefs.lab.blastDoorLedMat.emissive.setHex(s.trainingDoorOpen ? 0x3ed7ff : 0xff8c24);
+      if (lastBlastLedOpen !== s.trainingDoorOpen) {
+        lastBlastLedOpen = s.trainingDoorOpen;
+        sceneRefs.lab.blastDoorLedMat.color.setHex(s.trainingDoorOpen ? 0x5eeaff : 0xffaa44);
+        sceneRefs.lab.blastDoorLedMat.emissive.setHex(s.trainingDoorOpen ? 0x3ed7ff : 0xff8c24);
+      }
 
       // 1. Movement & Upgraded 3D Flight Physics (Dynamic FOV + Inertia + Dive/Climb Pitch!)
       let horizSpeed = 0;
@@ -2368,7 +2499,9 @@ export function RoomCanvas({
       }
 
       // 5. Lab Hologram, 6 Walking Combat Mech Robots & 12 Drones
-      const showCombatEntities = playerPos.z >= 3.2 && (playerPos.z >= 10.5 || s.trainingDoorOpen);
+      // Prepare dome & combat entities as soon as player leaves the bedroom (behind the closed blast door)
+      // so opening the training door never toggles dozens of meshes and lights in a single frame.
+      const showCombatEntities = playerPos.z >= 3.2;
       if (playerPos.z >= 3.2 || s.doorOpen) {
         sceneRefs.lab.holoRings.forEach((ring, idx) => {
           ring.rotation.y += dt * (idx === 1 ? -0.9 : 0.65);
@@ -2561,9 +2694,12 @@ export function RoomCanvas({
       sceneRefs.villageGroup.visible = playerPos.z <= 3.6;
       // Hide training dome exterior while inside the bedroom so only the Japanese mountain village is visible through the window.
       // Keep lab.group.visible = true (all lights live on lab.group) so toggling domeGroup never triggers shader recompilation!
-      const showDome = playerPos.z >= 3.2 && (playerPos.z >= 10.5 || s.trainingDoorOpen);
-      sceneRefs.lab.domeGroup.visible = showDome;
-      sceneRefs.lab.setDomeLightsActive(showDome);
+      const showDome = playerPos.z >= 3.2;
+      if (lastShowDome !== showDome) {
+        lastShowDome = showDome;
+        sceneRefs.lab.domeGroup.visible = showDome;
+        sceneRefs.lab.setDomeLightsActive(showDome);
+      }
       sceneRefs.updateCurtains(dt, s.curtainsClosed);
       sceneRefs.updateVillage(dt, elapsed, playerPos.z >= 3.2);
 
@@ -2628,46 +2764,65 @@ export function RoomCanvas({
         } else {
           const vw = renderer.domElement.clientWidth || window.innerWidth;
           const vh = renderer.domElement.clientHeight || window.innerHeight;
-          const next: ProximityCallout[] = [];
+          const candidates: { c: ProximityCallout; dist: number }[] = [];
           for (let i = 0; i < CALLOUT_ANCHORS.length; i++) {
             const a = CALLOUT_ANCHORS[i];
+            if (a.zone === 'bedroom' && currentZone !== 'bedroom') continue;
+            if (a.zone === 'lab' && currentZone !== 'lab') continue;
             const dist = playerPos.distanceTo(a.pos);
             if (dist > a.maxDist) continue;
             _calloutTmp.copy(a.pos).project(camera);
             if (_calloutTmp.z >= 1 || _calloutTmp.z <= -1) continue;
-            if (_calloutTmp.x < -0.92 || _calloutTmp.x > 0.92 || _calloutTmp.y < -0.88 || _calloutTmp.y > 0.88) {
+            if (_calloutTmp.x < -0.9 || _calloutTmp.x > 0.9 || _calloutTmp.y < -0.86 || _calloutTmp.y > 0.86) {
               continue;
             }
             const sx = (_calloutTmp.x * 0.5 + 0.5) * vw;
             const sy = (-_calloutTmp.y * 0.5 + 0.5) * vh;
-            const hint =
-              a.id === 'door'
-                ? s.doorOpen
-                  ? 'Press E · Close Armor Lab door'
-                  : 'Press E · Open Armor Lab door'
-                : a.id === 'curtain'
-                  ? s.curtainsClosed
-                    ? 'Press E · Open window curtains'
-                    : 'Press E · Close window curtains'
-                  : a.id === 'training-door'
-                    ? s.trainingDoorOpen
-                      ? 'Press E · Seal training dome'
-                      : 'Press E · Open training dome'
-                    : a.hint;
-            next.push({
-              id: a.id,
-              action: a.action,
-              title: a.title,
-              hint,
-              x: Math.round(sx),
-              y: Math.round(sy),
-              side: sx > vw * 0.54 ? 'left' : 'right',
+            let hint = a.hint;
+            if (a.id === 'door') {
+              hint = s.doorOpen ? 'Close armor lab door' : 'Open armor lab';
+            } else if (a.id === 'curtain') {
+              hint = s.curtainsClosed ? 'Open curtains' : 'Close curtains';
+            } else if (a.id === 'training-door') {
+              hint = s.trainingDoorOpen ? 'Close training dome' : 'Open training dome';
+            } else if (a.id.startsWith('suit-')) {
+              const suitId = a.id.slice(5);
+              if (s.equippedSuitId === suitId) hint = 'Return suit to bay';
+            }
+            candidates.push({
+              dist,
+              c: {
+                id: a.id,
+                action: a.action,
+                title: a.title,
+                hint,
+                x: Math.round(sx),
+                y: Math.round(sy),
+                side: sx > vw * 0.52 ? 'left' : 'right',
+              },
             });
-            if (next.length >= 2) break;
+          }
+          candidates.sort((p, q) => p.dist - q.dist);
+          const next: ProximityCallout[] = [];
+          for (let i = 0; i < candidates.length; i++) {
+            const item = candidates[i].c;
+            const overlaps = next.some(
+              (other) => Math.abs(other.x - item.x) < 120 && Math.abs(other.y - item.y) < 58
+            );
+            if (overlaps) continue;
+            next.push(item);
+            if (next.length >= 4) break;
           }
           if (next.length > 0 || hadCallouts) {
-            hadCallouts = next.length > 0;
-            cb(next);
+            // Quantize coordinates to 2px grid so idle micro-jitter doesn't re-render App.tsx every 45ms.
+            const sig = next
+              .map((item) => `${item.id}:${item.hint}:${item.side}:${item.x >> 1}:${item.y >> 1}`)
+              .join('|');
+            if (sig !== lastCalloutSig) {
+              lastCalloutSig = sig;
+              hadCallouts = next.length > 0;
+              cb(next);
+            }
           }
         }
       }
@@ -2683,8 +2838,12 @@ export function RoomCanvas({
 
     return () => {
       disposed = true;
+      window.clearTimeout(readyFallbackTimer);
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      THREE.DefaultLoadingManager.onProgress = () => {};
+      THREE.DefaultLoadingManager.onLoad = () => {};
+      THREE.DefaultLoadingManager.onError = () => {};
       soundEngine.setBeamSound(false);
       soundEngine.setThrusterSound(false);
       document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -2698,6 +2857,7 @@ export function RoomCanvas({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       shockRings.forEach((r) => (r.mesh.material as THREE.Material).dispose());
       sparks.forEach((s) => (s.mesh.material as THREE.Material).dispose());
       sparkPool.forEach((s) => (s.mesh.material as THREE.Material).dispose());

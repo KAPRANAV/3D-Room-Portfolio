@@ -753,9 +753,6 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     const rib = new THREE.Mesh(track(new THREE.BoxGeometry(labW, 0.24, 0.28)), darkRibMat);
     rib.position.set(0, LAB_H - 0.12, rz);
     group.add(rib);
-    const lStrip = new THREE.Mesh(track(new THREE.BoxGeometry(labW - 1.6, 0.04, 0.08)), cyanStripMat);
-    lStrip.position.set(0, LAB_H - 0.25, rz);
-    group.add(lStrip);
   }
 
   const hallSignTex = createSignTexture(
@@ -777,10 +774,6 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   holoConsoleLight.position.set(0, 3.65, 8.2);
   group.add(holoConsoleLight);
   labLights.push(holoConsoleLight);
-
-  // Redundant overlapping back light removed from scene graph (kept unattached for interface compat)
-  const labBackLight = new THREE.PointLight(0x82b2d9, 0, 12.0, 1.7);
-  labLights.push(labBackLight);
 
   // =========================================================================
   // 3. HALL OF ARMOR — 6 SCULPTED SUITS WITH UNIQUE TECH, POWERS & TECHNIQUES
@@ -1017,23 +1010,13 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   obsWindow.position.set(0, 7.2, -DOME_RADIUS + 2.22);
   domeGroup.add(obsWindow);
 
-  // Moody tactical high-bay lighting for the 160m training dome (attached to group, not domeGroup, so toggling domeGroup.visible never triggers shader recompilation)
+  // Single directional high-bay light for the 160m training dome (avoids heavy global PointLight loops in the suit room)
   const domeLights: { light: THREE.Light; baseIntensity: number }[] = [];
-  const domeHighBayLight = new THREE.DirectionalLight(0xc8d8ea, 0.62);
+  const domeHighBayLight = new THREE.DirectionalLight(0xc8d8ea, 0.85);
   domeHighBayLight.position.set(14, 65, -20);
   domeHighBayLight.target.position.set(0, 0, 0);
   group.add(domeHighBayLight, domeHighBayLight.target);
-  domeLights.push({ light: domeHighBayLight, baseIntensity: 0.62 });
-
-  [
-    [0, 56.0, -18, 0xb8cee4, 3.2, 220],
-  ].forEach(([lx, ly, lz, color, intensity, dist]) => {
-    const l = new THREE.PointLight(color, intensity, dist, 0.72);
-    l.position.set(lx, ly, lz);
-    group.add(l);
-    labLights.push(l);
-    domeLights.push({ light: l, baseIntensity: intensity });
-  });
+  domeLights.push({ light: domeHighBayLight, baseIntensity: 0.85 });
 
   group.add(domeGroup);
 

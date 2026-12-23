@@ -384,7 +384,12 @@ export function createArmorTextureSuite(maxAniso: number): ArmorTextureSuite {
   const sharedRough = track(new THREE.CanvasTexture(roughCanvas));
   sharedRough.wrapS = sharedRough.wrapT = THREE.RepeatWrapping;
 
+  const panelSetCache = new Map<string, { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture }>();
   const createPanelSet = (baseHex: string, aniso: number) => {
+    const cacheKey = `${baseHex}:${Math.max(1, aniso)}`;
+    const cached = panelSetCache.get(cacheKey);
+    if (cached) return cached;
+
     const mc = document.createElement('canvas');
     mc.width = size;
     mc.height = size;
@@ -416,7 +421,9 @@ export function createArmorTextureSuite(maxAniso: number): ArmorTextureSuite {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = Math.max(1, aniso);
-    return { map, bumpMap: sharedBump, roughnessMap: sharedRough };
+    const result = { map, bumpMap: sharedBump, roughnessMap: sharedRough };
+    panelSetCache.set(cacheKey, result);
+    return result;
   };
 
   return {
@@ -489,30 +496,27 @@ export function buildArmoredSuit(
   const pSet = texSuite.createPanelSet(spec.primary, maxAniso);
   const sSet = texSuite.createPanelSet(spec.secondary, maxAniso);
 
+  // Use glossy MeshStandardMaterial instead of clearcoat MeshPhysicalMaterial so all 6 lab suits render smoothly through the open door.
   const primaryMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: pSet.map,
       bumpMap: pSet.bumpMap,
       bumpScale: 0.015,
       roughnessMap: pSet.roughnessMap,
-      roughness: Math.max(0.16, spec.roughness - 0.02),
+      roughness: Math.max(0.14, spec.roughness - 0.04),
       metalness: spec.metalness,
-      clearcoat: spec.clearcoat * 0.85,
-      clearcoatRoughness: 0.12,
-      envMapIntensity: 1.2,
+      envMapIntensity: 1.25,
     })
   );
   const secondaryMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: sSet.map,
       bumpMap: sSet.bumpMap,
       bumpScale: 0.012,
       roughnessMap: sSet.roughnessMap,
-      roughness: Math.max(0.14, spec.roughness - 0.04),
+      roughness: Math.max(0.12, spec.roughness - 0.06),
       metalness: Math.min(0.98, spec.metalness + 0.02),
-      clearcoat: spec.clearcoat * 0.88,
-      clearcoatRoughness: 0.1,
-      envMapIntensity: 1.25,
+      envMapIntensity: 1.3,
     })
   );
   const darkCarbonMat = track(
@@ -1106,6 +1110,11 @@ export function buildFirstPersonHands(
   };
   texCache.set(ARMOR_SUITS[0].primary, pSet.map);
   texCache.set(ARMOR_SUITS[0].secondary, sSet.map);
+  // Pre-cache all suit colors up front so finishing Suit-Up never stalls generating CanvasTextures.
+  ARMOR_SUITS.forEach((s) => {
+    getMap(s.primary);
+    getMap(s.secondary);
+  });
 
   const primaryMat = track(
     new THREE.MeshStandardMaterial({

@@ -49,19 +49,20 @@ export function createOakFloorTextures(maxAniso: number) {
 
   const planksY = 8;
   const plankH = size / planksY;
-  const tones = ['#7d5c3e', '#6f5036', '#896645', '#75563b', '#826142', '#684a31'];
+  // Natural European white oak palette with subtle warm-to-neutral plank shift
+  const tones = ['#7d6044', '#72563b', '#87694b', '#6d5137', '#7f6246', '#765a3f', '#694e35', '#836548'];
 
-  aCtx.fillStyle = '#2d2015';
+  aCtx.fillStyle = '#251a10';
   aCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#202020';
+  bCtx.fillStyle = '#181818';
   bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#d0d0d0';
+  rCtx.fillStyle = '#dedede';
   rCtx.fillRect(0, 0, size, size);
 
   for (let row = 0; row < planksY; row++) {
     const y = row * plankH;
     const offset = Math.floor((rand() * size) / 2);
-    const segments = [0, 0.5 + (rand() - 0.5) * 0.2, 1];
+    const segments = [0, 0.46 + (rand() - 0.5) * 0.22, 1];
     for (let s = 0; s < segments.length - 1; s++) {
       const startX = (segments[s] * size + offset) % size;
       const w = (segments[s + 1] - segments[s]) * size;
@@ -70,45 +71,64 @@ export function createOakFloorTextures(maxAniso: number) {
         aCtx.fillStyle = base;
         aCtx.fillRect(px + 2, y + 2, pw - 4, plankH - 4);
 
-        const roughVal = Math.floor(110 + rand() * 55);
+        // Subtle plank edge micro-bevel shading for physical seam separation
+        const edgeGrad = aCtx.createLinearGradient(0, y + 2, 0, y + plankH - 2);
+        edgeGrad.addColorStop(0, 'rgba(32,22,12,0.16)');
+        edgeGrad.addColorStop(0.05, 'rgba(255,244,225,0.06)');
+        edgeGrad.addColorStop(0.95, 'rgba(0,0,0,0)');
+        edgeGrad.addColorStop(1, 'rgba(28,18,10,0.18)');
+        aCtx.fillStyle = edgeGrad;
+        aCtx.fillRect(px + 2, y + 2, pw - 4, plankH - 4);
+
+        const roughVal = Math.floor(136 + rand() * 44);
         rCtx.fillStyle = `rgb(${roughVal},${roughVal},${roughVal})`;
         rCtx.fillRect(px + 2, y + 2, pw - 4, plankH - 4);
 
-        bCtx.fillStyle = '#c8c8c8';
+        bCtx.fillStyle = '#c2c2c2';
         bCtx.fillRect(px + 2, y + 2, pw - 4, plankH - 4);
 
-        // Organic wood grain lines
-        for (let g = 0; g < 34; g++) {
+        // Fine oak grain lines & open pores
+        for (let g = 0; g < 52; g++) {
           const gy = y + 3 + rand() * (plankH - 6);
-          const alpha = 0.05 + rand() * 0.1;
-          aCtx.strokeStyle = rand() > 0.45 ? `rgba(42,26,14,${alpha})` : `rgba(176,138,98,${alpha})`;
-          aCtx.lineWidth = 0.8 + rand() * 1.8;
+          const alpha = 0.04 + rand() * 0.09;
+          aCtx.strokeStyle = rand() > 0.42 ? `rgba(40,26,14,${alpha})` : `rgba(176,144,106,${alpha * 0.85})`;
+          aCtx.lineWidth = 0.7 + rand() * 1.4;
           aCtx.beginPath();
           aCtx.moveTo(px + 2, gy);
           aCtx.bezierCurveTo(
             px + pw * 0.33,
-            gy + (rand() - 0.5) * 6,
+            gy + (rand() - 0.5) * 7,
             px + pw * 0.66,
-            gy + (rand() - 0.5) * 6,
+            gy + (rand() - 0.5) * 7,
             px + pw - 2,
             gy + (rand() - 0.5) * 3
           );
           aCtx.stroke();
 
-          bCtx.strokeStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(60,60,60,0.08)';
-          bCtx.lineWidth = 1;
+          bCtx.strokeStyle = rand() > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(55,55,55,0.09)';
+          bCtx.lineWidth = 0.9;
           bCtx.stroke();
         }
-        // Subtle knot
-        if (rand() > 0.68) {
+        // Subtle fine horizontal pores
+        for (let p = 0; p < 28; p++) {
+          const ppx = px + 4 + rand() * Math.max(2, pw - 14);
+          const ppy = y + 4 + rand() * (plankH - 8);
+          aCtx.fillStyle = 'rgba(34,22,12,0.14)';
+          aCtx.fillRect(ppx, ppy, 5 + rand() * 10, 0.8);
+          rCtx.fillStyle = 'rgba(210,210,210,0.45)';
+          rCtx.fillRect(ppx, ppy, 5 + rand() * 10, 1);
+        }
+        // Occasional subtle knot
+        if (rand() > 0.74) {
           const kx = px + pw * (0.2 + rand() * 0.6);
           const ky = y + plankH * (0.28 + rand() * 0.44);
-          const grad = aCtx.createRadialGradient(kx, ky, 1, kx, ky, 12);
-          grad.addColorStop(0, 'rgba(38,24,12,0.55)');
+          const grad = aCtx.createRadialGradient(kx, ky, 1, kx, ky, 11);
+          grad.addColorStop(0, 'rgba(34,21,11,0.52)');
+          grad.addColorStop(0.55, 'rgba(58,38,22,0.18)');
           grad.addColorStop(1, 'rgba(38,24,12,0)');
           aCtx.fillStyle = grad;
           aCtx.beginPath();
-          aCtx.ellipse(kx, ky, 14, 7, 0, 0, Math.PI * 2);
+          aCtx.ellipse(kx, ky, 13, 6.5, (rand() - 0.5) * 0.2, 0, Math.PI * 2);
           aCtx.fill();
         }
       };
@@ -129,45 +149,127 @@ export function createOakFloorTextures(maxAniso: number) {
   };
 }
 
-export function createWalnutTexture(maxAniso: number, repeatX = 1, repeatY = 1) {
-  const [c, ctx] = createCanvas(512, 512);
+export function createWalnutTextures(maxAniso: number, repeatX = 1, repeatY = 1) {
+  const size = 512;
+  const [albedoC, aCtx] = createCanvas(size, size);
+  const [bumpC, bCtx] = createCanvas(size, size);
+  const [roughC, rCtx] = createCanvas(size, size);
   const rand = mulberry32(99);
-  ctx.fillStyle = '#4e3524';
-  ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 160; i++) {
-    const y = rand() * 512;
-    ctx.strokeStyle = rand() > 0.4 ? `rgba(34,20,12,${0.08 + rand() * 0.14})` : `rgba(116,80,52,${0.08 + rand() * 0.12})`;
-    ctx.lineWidth = 1 + rand() * 3.5;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(170, y + (rand() - 0.5) * 14, 340, y + (rand() - 0.5) * 14, 512, y);
-    ctx.stroke();
+
+  // Rich natural American black walnut base
+  aCtx.fillStyle = '#533926';
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#9c9c9c';
+  rCtx.fillRect(0, 0, size, size);
+
+  // Subtle vertical warm/cool wood density bands
+  for (let b = 0; b < 24; b++) {
+    const by = (b / 24) * size;
+    const bh = 12 + rand() * 34;
+    aCtx.fillStyle = rand() > 0.5 ? 'rgba(98,66,42,0.12)' : 'rgba(34,21,13,0.12)';
+    aCtx.fillRect(0, by, size, bh);
   }
-  return finalizeTexture(c, maxAniso, { isColor: true, repeatX, repeatY });
+
+  // Cathedral grain fibers + open pore relief
+  for (let i = 0; i < 240; i++) {
+    const y = rand() * size;
+    const dark = rand() > 0.36;
+    const alpha = 0.06 + rand() * 0.14;
+    const lw = 0.7 + rand() * 2.6;
+    const c1 = (rand() - 0.5) * 18;
+    const c2 = (rand() - 0.5) * 18;
+
+    aCtx.strokeStyle = dark ? `rgba(28,17,10,${alpha})` : `rgba(128,90,58,${alpha * 0.85})`;
+    aCtx.lineWidth = lw;
+    aCtx.beginPath();
+    aCtx.moveTo(0, y);
+    aCtx.bezierCurveTo(size * 0.33, y + c1, size * 0.66, y + c2, size, y);
+    aCtx.stroke();
+
+    bCtx.strokeStyle = dark ? 'rgba(55,55,55,0.22)' : 'rgba(185,185,185,0.14)';
+    bCtx.lineWidth = Math.max(0.8, lw * 0.7);
+    bCtx.beginPath();
+    bCtx.moveTo(0, y);
+    bCtx.bezierCurveTo(size * 0.33, y + c1, size * 0.66, y + c2, size, y);
+    bCtx.stroke();
+
+    const rv = dark ? 178 : 138;
+    rCtx.strokeStyle = `rgba(${rv},${rv},${rv},0.28)`;
+    rCtx.lineWidth = Math.max(0.8, lw * 0.8);
+    rCtx.beginPath();
+    rCtx.moveTo(0, y);
+    rCtx.bezierCurveTo(size * 0.33, y + c1, size * 0.66, y + c2, size, y);
+    rCtx.stroke();
+  }
+
+  // Fine walnut pore flecks
+  for (let p = 0; p < 900; p++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    const pw = 3 + rand() * 11;
+    aCtx.fillStyle = 'rgba(26,15,9,0.2)';
+    aCtx.fillRect(px, py, pw, 0.9);
+    bCtx.fillStyle = 'rgba(40,40,40,0.32)';
+    bCtx.fillRect(px, py, pw, 0.9);
+  }
+
+  return {
+    map: finalizeTexture(albedoC, maxAniso, { isColor: true, repeatX, repeatY }),
+    bumpMap: finalizeTexture(bumpC, maxAniso, { isColor: false, repeatX, repeatY }),
+    roughnessMap: finalizeTexture(roughC, maxAniso, { isColor: false, repeatX, repeatY }),
+  };
+}
+
+export function createWalnutTexture(maxAniso: number, repeatX = 1, repeatY = 1) {
+  return createWalnutTextures(maxAniso, repeatX, repeatY).map;
 }
 
 export function createPlasterTextures(maxAniso: number, colorHex = '#d9d2c7') {
   const size = 512;
   const [albedoC, aCtx] = createCanvas(size, size);
   const [bumpC, bCtx] = createCanvas(size, size);
+  const [roughC, rCtx] = createCanvas(size, size);
   const rand = mulberry32(1337);
 
   aCtx.fillStyle = colorHex;
   aCtx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#e0e0e0';
+  rCtx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 6500; i++) {
+  // Broad soft troweled tonal variation so walls never look flat
+  for (let i = 0; i < 90; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = 1 + rand() * 5;
-    const bright = rand() > 0.5;
-    aCtx.fillStyle = bright ? 'rgba(255,252,246,0.03)' : 'rgba(90,82,72,0.03)';
+    const r = 28 + rand() * 68;
+    const grad = aCtx.createRadialGradient(x, y, 2, x, y, r);
+    const light = rand() > 0.5;
+    grad.addColorStop(0, light ? 'rgba(255,252,246,0.045)' : 'rgba(95,86,74,0.045)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    aCtx.fillStyle = grad;
     aCtx.beginPath();
     aCtx.arc(x, y, r, 0, Math.PI * 2);
     aCtx.fill();
 
-    const bv = Math.floor(105 + rand() * 48);
+    const rv = light ? 210 : 240;
+    rCtx.fillStyle = `rgba(${rv},${rv},${rv},0.08)`;
+    rCtx.beginPath();
+    rCtx.arc(x, y, r * 0.7, 0, Math.PI * 2);
+    rCtx.fill();
+  }
+
+  // Fine matte roller-stipple drywall grain
+  for (let i = 0; i < 7500; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 0.8 + rand() * 3.0;
+    aCtx.fillStyle = rand() > 0.5 ? 'rgba(255,252,246,0.025)' : 'rgba(84,76,66,0.025)';
+    aCtx.fillRect(x, y, r, r);
+
+    const bv = Math.floor(110 + rand() * 38);
     bCtx.fillStyle = `rgba(${bv},${bv},${bv},0.22)`;
     bCtx.fillRect(x, y, 2, 2);
   }
@@ -175,6 +277,7 @@ export function createPlasterTextures(maxAniso: number, colorHex = '#d9d2c7') {
   return {
     map: finalizeTexture(albedoC, maxAniso, { isColor: true, repeatX: 2, repeatY: 1 }),
     bumpMap: finalizeTexture(bumpC, maxAniso, { isColor: false, repeatX: 2, repeatY: 1 }),
+    roughnessMap: finalizeTexture(roughC, maxAniso, { isColor: false, repeatX: 2, repeatY: 1 }),
   };
 }
 
@@ -231,18 +334,83 @@ export function createRugTexture(maxAniso: number) {
   return tex;
 }
 
-export function createFabricTexture(maxAniso: number, baseHex: string, lineHex: string) {
-  const [c, ctx] = createCanvas(256, 256);
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = lineHex;
-  for (let i = 0; i < 256; i += 6) {
-    ctx.globalAlpha = 0.14;
-    ctx.fillRect(i, 0, 2, 256);
-    ctx.fillRect(0, i, 256, 2);
+export function createFabricTextures(
+  maxAniso: number,
+  baseHex: string,
+  lineHex: string,
+  options?: { repeatX?: number; repeatY?: number; pitch?: number; seed?: number }
+) {
+  const size = 512;
+  const [albedoC, aCtx] = createCanvas(size, size);
+  const [bumpC, bCtx] = createCanvas(size, size);
+  const [roughC, rCtx] = createCanvas(size, size);
+  const rand = mulberry32(options?.seed ?? 303);
+  const pitch = options?.pitch ?? 6;
+  const rx = options?.repeatX ?? 4;
+  const ry = options?.repeatY ?? 4;
+
+  aCtx.fillStyle = baseHex;
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#787878';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#e6e6e6';
+  rCtx.fillRect(0, 0, size, size);
+
+  // Subtle organic dye mottling so woven cloth looks natural, not flat
+  for (let i = 0; i < 70; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 20 + rand() * 48;
+    const g = aCtx.createRadialGradient(x, y, 1, x, y, r);
+    g.addColorStop(0, rand() > 0.5 ? 'rgba(255,255,255,0.038)' : 'rgba(0,0,0,0.04)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    aCtx.fillStyle = g;
+    aCtx.beginPath();
+    aCtx.arc(x, y, r, 0, Math.PI * 2);
+    aCtx.fill();
   }
-  ctx.globalAlpha = 1;
-  return finalizeTexture(c, maxAniso, { isColor: true, repeatX: 4, repeatY: 4 });
+
+  // Alternating warp & weft yarn pattern
+  for (let y = 0; y < size; y += pitch) {
+    const rowJitter = (rand() - 0.5) * 0.06;
+    aCtx.fillStyle = lineHex;
+    aCtx.globalAlpha = 0.14 + rowJitter;
+    aCtx.fillRect(0, y, size, Math.max(1.5, pitch * 0.42));
+    bCtx.fillStyle = 'rgba(215,215,215,0.34)';
+    bCtx.fillRect(0, y, size, Math.max(1.5, pitch * 0.42));
+    rCtx.fillStyle = 'rgba(235,235,235,0.45)';
+    rCtx.fillRect(0, y, size, Math.max(1.5, pitch * 0.42));
+  }
+  for (let x = 0; x < size; x += pitch) {
+    const colJitter = (rand() - 0.5) * 0.06;
+    aCtx.fillStyle = lineHex;
+    aCtx.globalAlpha = 0.12 + colJitter;
+    aCtx.fillRect(x, 0, Math.max(1.5, pitch * 0.4), size);
+    bCtx.fillStyle = 'rgba(65,65,65,0.3)';
+    bCtx.fillRect(x, 0, Math.max(1.5, pitch * 0.4), size);
+  }
+  aCtx.globalAlpha = 1;
+
+  // Fine slub threads for tactile linen/cotton realism
+  for (let s = 0; s < 320; s++) {
+    const sx = rand() * size;
+    const sy = rand() * size;
+    const len = 10 + rand() * 34;
+    const horiz = rand() > 0.5;
+    aCtx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+    if (horiz) aCtx.fillRect(sx, sy, len, 1);
+    else aCtx.fillRect(sx, sy, 1, len);
+  }
+
+  return {
+    map: finalizeTexture(albedoC, maxAniso, { isColor: true, repeatX: rx, repeatY: ry }),
+    bumpMap: finalizeTexture(bumpC, maxAniso, { isColor: false, repeatX: rx, repeatY: ry }),
+    roughnessMap: finalizeTexture(roughC, maxAniso, { isColor: false, repeatX: rx, repeatY: ry }),
+  };
+}
+
+export function createFabricTexture(maxAniso: number, baseHex: string, lineHex: string) {
+  return createFabricTextures(maxAniso, baseHex, lineHex).map;
 }
 
 export function createPosterTexture(maxAniso: number, variant: 'bauhaus' | 'mountain' | 'crt') {
@@ -491,6 +659,21 @@ export function drawWindowBackdrop(canvas: HTMLCanvasElement, mood: LightingMood
   }
 }
 
+let cachedPortraitImg: HTMLImageElement | null = null;
+
+export function preloadMonitorPortrait(onLoad: () => void) {
+  if (cachedPortraitImg && cachedPortraitImg.complete && cachedPortraitImg.naturalWidth > 0) {
+    onLoad();
+    return;
+  }
+  const img = new Image();
+  img.onload = () => {
+    cachedPortraitImg = img;
+    onLoad();
+  };
+  img.src = '/pranav-portrait.jpg';
+}
+
 export function drawPrimaryMonitorScreen(
   canvas: HTMLCanvasElement,
   pcOn: boolean,
@@ -606,27 +789,63 @@ export function drawPrimaryMonitorScreen(
     ctx.fillText(label, ix - 4, iy + 36);
   });
 
-  // Open miniature portfolio window preview
-  ctx.fillStyle = '#c0c0c0';
-  ctx.fillRect(140, 48, 300, 190);
-  ctx.fillStyle = '#000080';
-  ctx.fillRect(144, 52, 292, 22);
+  // Open miniature About Me window preview
+  ctx.fillStyle = '#c4c2bd';
+  ctx.fillRect(118, 36, 356, 214);
+  // Subtle bevel edges
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 12px sans-serif';
-  ctx.fillText('K A Pranav — Portfolio', 152, 67);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(146, 78, 288, 152);
-  ctx.fillStyle = '#141a24';
-  ctx.font = 'bold 16px sans-serif';
-  ctx.fillText('K A Pranav', 164, 114);
-  ctx.fillStyle = '#4c5664';
-  ctx.font = '12px sans-serif';
-  ctx.fillText('Full Stack Developer', 164, 136);
-  ctx.fillStyle = '#008080';
-  ctx.fillRect(164, 156, 108, 28);
+  ctx.fillRect(118, 36, 356, 2);
+  ctx.fillRect(118, 36, 2, 214);
+  ctx.fillStyle = '#555555';
+  ctx.fillRect(118, 248, 356, 2);
+  ctx.fillRect(472, 36, 2, 214);
+  // Title bar
+  ctx.fillStyle = '#14335e';
+  ctx.fillRect(122, 40, 348, 22);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 11px sans-serif';
-  ctx.fillText('Click to Open PC', 174, 174);
+  ctx.fillText('About Me — K A Pranav', 130, 55);
+  // Window buttons
+  ctx.fillStyle = '#c4c2bd';
+  ctx.fillRect(450, 44, 16, 14);
+  ctx.fillStyle = '#111111';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.fillText('×', 455, 55);
+  // Body surface
+  ctx.fillStyle = '#f8f7f4';
+  ctx.fillRect(124, 66, 344, 178);
+  // Portrait placeholder frame (overdrawn by loaded portrait image if available)
+  ctx.fillStyle = '#dedbd4';
+  ctx.fillRect(138, 82, 72, 76);
+  ctx.strokeStyle = '#8b8882';
+  ctx.strokeRect(138, 82, 72, 76);
+  if (cachedPortraitImg && cachedPortraitImg.complete && cachedPortraitImg.naturalWidth > 0) {
+    ctx.drawImage(cachedPortraitImg, 139, 83, 70, 74);
+  }
+  // About Me text lines
+  ctx.fillStyle = '#17191d';
+  ctx.font = 'bold 15px sans-serif';
+  ctx.fillText('K A Pranav', 224, 100);
+  ctx.fillStyle = '#4e545e';
+  ctx.font = '11px sans-serif';
+  ctx.fillText('Developer · Designer · Builder', 224, 118);
+  ctx.fillStyle = '#6c727d';
+  ctx.font = '10px sans-serif';
+  ctx.fillText('Kerala, India', 224, 134);
+  // Divider
+  ctx.fillStyle = '#d4d1c9';
+  ctx.fillRect(138, 170, 316, 1);
+  // Bio copy
+  ctx.fillStyle = '#2d3138';
+  ctx.font = '10.5px sans-serif';
+  ctx.fillText('I build interactive web experiences, clean UI systems,', 138, 188);
+  ctx.fillText('and 3D worlds right in the browser.', 138, 203);
+  // Open button
+  ctx.fillStyle = '#1c4478';
+  ctx.fillRect(138, 214, 96, 22);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 10.5px sans-serif';
+  ctx.fillText('Open Desktop', 150, 229);
 
   // Retro taskbar at bottom
   ctx.fillStyle = '#c0c0c0';

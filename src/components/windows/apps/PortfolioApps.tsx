@@ -83,30 +83,34 @@ function ProjectArtwork({ project }: { project: ProjectItem }) {
 
 export function AboutApp({ onOpenApp }: { onOpenApp: (appId: string) => void }) {
   return (
-    <div className="flex-1 win-bevel-in p-4 overflow-y-auto win-scrollbar" style={{ background: 'var(--win-surface)', color: 'var(--win-text)' }}>
-      <div className="flex flex-col sm:flex-row gap-4 items-start border-b pb-4 mb-4" style={{ borderColor: 'var(--win-shadow)' }}>
-        {/* Stylized SVG retro portrait card */}
-        <div className="w-24 h-24 shrink-0 win-bevel-in overflow-hidden bg-[#1e3a4c] flex items-center justify-center">
-          <svg viewBox="0 0 96 96" className="w-full h-full">
-            <rect width="96" height="96" fill="#23485e" />
-            <circle cx="48" cy="36" r="18" fill="#ecc4a1" />
-            <path d="M30 33 C30 18 66 18 66 33 L63 26 C55 22 40 22 33 27 Z" fill="#2b211a" />
-            <rect x="38" y="32" width="6" height="3" fill="#222" />
-            <rect x="52" y="32" width="6" height="3" fill="#222" />
-            <path d="M43 43 Q48 47 53 43" stroke="#6e422e" strokeWidth="2" fill="none" />
-            <path d="M18 96 C20 66 76 66 78 96 Z" fill="#9c553b" />
-            <path d="M38 68 L48 80 L58 68" fill="#eae3d5" />
-          </svg>
+    <div
+      className="flex-1 win-bevel-in overflow-y-auto win-scrollbar"
+      style={{ background: 'var(--win-surface)', color: 'var(--win-text)' }}
+    >
+      {/* Header band */}
+      <div
+        className="px-5 py-4 border-b flex flex-col sm:flex-row gap-4 items-start sm:items-center"
+        style={{ background: 'var(--win-surface-alt)', borderColor: '#d4d1c9' }}
+      >
+        <div
+          className="w-[104px] h-[110px] shrink-0 overflow-hidden bg-[#eae7e1]"
+          style={{ border: '1px solid #9a968e' }}
+        >
+          <img
+            src="/pranav-portrait.jpg"
+            alt={PORTFOLIO_PROFILE.name}
+            className="w-full h-full object-cover object-top"
+          />
         </div>
 
         <div className="min-w-0 flex-1">
-          <h2 className="text-[20px] font-bold leading-tight">{PORTFOLIO_PROFILE.name}</h2>
-          <p className="text-[13px] mt-0.5" style={{ color: 'var(--win-text-muted)' }}>
+          <h2 className="text-[22px] font-bold tracking-tight leading-tight">{PORTFOLIO_PROFILE.name}</h2>
+          <p className="text-[12.5px] mt-1" style={{ color: 'var(--win-text-muted)' }}>
             {PORTFOLIO_PROFILE.title}
           </p>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] mt-2" style={{ color: 'var(--win-text-muted)' }}>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] mt-1.5" style={{ color: 'var(--win-text-muted)' }}>
             <span className="inline-flex items-center gap-1">
-              <MapPin size={12} />
+              <MapPin size={11} />
               {PORTFOLIO_PROFILE.location}
             </span>
             <span>·</span>
@@ -121,7 +125,17 @@ export function AboutApp({ onOpenApp }: { onOpenApp: (appId: string) => void }) 
               }}
               className="win-btn px-3 py-1 text-[11px] font-semibold"
             >
-              View Projects
+              Projects
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick();
+                onOpenApp('skills');
+              }}
+              className="win-btn px-3 py-1 text-[11px]"
+            >
+              Skills
             </button>
             <button
               type="button"
@@ -131,60 +145,68 @@ export function AboutApp({ onOpenApp }: { onOpenApp: (appId: string) => void }) 
               }}
               className="win-btn px-3 py-1 text-[11px]"
             >
-              Contact Me
+              Contact
             </button>
           </div>
         </div>
       </div>
 
-      {/* Quick Facts strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
-        {PORTFOLIO_PROFILE.quickFacts.map((f) => (
-          <div key={f.label} className="win-bevel-panel p-2.5" style={{ background: 'var(--win-surface-alt)' }}>
-            <div className="text-[10px]" style={{ color: 'var(--win-text-muted)' }}>
-              {f.label}
-            </div>
-            <div className="text-[14px] font-bold tabular-nums mt-0.5">{f.value}</div>
+      <div className="px-5 py-4 space-y-5">
+        {/* About copy */}
+        <section>
+          <h3 className="text-[12px] font-bold uppercase tracking-wide mb-2" style={{ color: 'var(--win-text-muted)' }}>
+            About Me
+          </h3>
+          <div className="space-y-2.5 text-[12.5px] leading-[1.65] max-w-[64ch]">
+            {PORTFOLIO_PROFILE.bioParagraphs.map((para, i) => (
+              <p key={i}>{para}</p>
+            ))}
           </div>
-        ))}
-      </div>
+        </section>
 
-      {/* Bio */}
-      <div className="space-y-2.5 text-[12px] leading-[1.6] max-w-[66ch]">
-        {PORTFOLIO_PROFILE.bioParagraphs.map((para, i) => (
-          <p key={i}>{para}</p>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5 pt-4 border-t" style={{ borderColor: 'var(--win-shadow)' }}>
-        <div>
-          <h3 className="text-[12px] font-bold mb-2">Education</h3>
-          {PORTFOLIO_PROFILE.education.map((ed) => (
-            <div key={ed.school} className="text-[12px]">
-              <div className="font-semibold">{ed.school}</div>
-              <div style={{ color: 'var(--win-text-muted)' }}>
-                {ed.degree} · {ed.period}
+        {/* Key info row */}
+        <section className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t" style={{ borderColor: '#dddad3' }}>
+          {PORTFOLIO_PROFILE.quickFacts.map((f) => (
+            <div key={f.label} className="p-2.5 border" style={{ background: 'var(--win-surface-alt)', borderColor: '#dcd9d2' }}>
+              <div className="text-[10px]" style={{ color: 'var(--win-text-muted)' }}>
+                {f.label}
               </div>
-              <div className="text-[11px] mt-0.5" style={{ color: 'var(--win-text-muted)' }}>
-                {ed.detail}
-              </div>
+              <div className="text-[13.5px] font-bold tabular-nums mt-0.5">{f.value}</div>
             </div>
           ))}
-          <h3 className="text-[12px] font-bold mt-4 mb-1.5">Certifications</h3>
-          <ul className="space-y-1 text-[11.5px]" style={{ color: 'var(--win-text-muted)' }}>
-            {PORTFOLIO_PROFILE.certifications.map((cert) => (
-              <li key={cert}>• {cert}</li>
+        </section>
+
+        {/* Education & Outside of work */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-3 border-t" style={{ borderColor: '#dddad3' }}>
+          <div>
+            <h3 className="text-[12px] font-bold mb-2">Education</h3>
+            {PORTFOLIO_PROFILE.education.map((ed) => (
+              <div key={ed.school} className="text-[12px] leading-snug">
+                <div className="font-semibold">{ed.school}</div>
+                <div style={{ color: 'var(--win-text-muted)' }}>
+                  {ed.degree} · {ed.period}
+                </div>
+                <div className="text-[11px] mt-0.5" style={{ color: 'var(--win-text-muted)' }}>
+                  {ed.detail}
+                </div>
+              </div>
             ))}
-          </ul>
-        </div>
-        <div>
-          <h3 className="text-[12px] font-bold mb-2">Outside of Code</h3>
-          <ul className="space-y-1 text-[12px]" style={{ color: 'var(--win-text-muted)' }}>
-            {PORTFOLIO_PROFILE.interests.map((item) => (
-              <li key={item}>• {item}</li>
-            ))}
-          </ul>
-        </div>
+            <h3 className="text-[12px] font-bold mt-4 mb-1.5">Certifications</h3>
+            <ul className="space-y-1 text-[11.5px]" style={{ color: 'var(--win-text-muted)' }}>
+              {PORTFOLIO_PROFILE.certifications.map((cert) => (
+                <li key={cert}>– {cert}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3 className="text-[12px] font-bold mb-2">Interests</h3>
+            <ul className="space-y-1 text-[12px]" style={{ color: 'var(--win-text-muted)' }}>
+              {PORTFOLIO_PROFILE.interests.map((item) => (
+                <li key={item}>– {item}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -520,7 +542,7 @@ export function ContactApp() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
-                placeholder="Jordan Taylor"
+                placeholder="Your name"
                 className="w-full win-bevel-in px-2 py-1 text-[12px] outline-none"
                 style={{ background: 'var(--win-surface)', color: 'var(--win-text)' }}
               />
@@ -532,7 +554,7 @@ export function ContactApp() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                placeholder="jordan@example.com"
+                placeholder="you@example.com"
                 className="w-full win-bevel-in px-2 py-1 text-[12px] outline-none"
                 style={{ background: 'var(--win-surface)', color: 'var(--win-text)' }}
               />

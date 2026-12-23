@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Disc3,
+  Eye,
+  EyeOff,
   FolderOpen,
   Pause,
   Play,
@@ -48,6 +50,15 @@ export default function App() {
   const [labNoteOpen, setLabNoteOpen] = useState(false);
   const [labNoteStep, setLabNoteStep] = useState(0);
   const [labNoteSeen, setLabNoteSeen] = useState(false);
+  const [showTips, setShowTips] = useState(true);
+  const [gameNotice, setGameNotice] = useState<{
+    id: number;
+    title: string;
+    body: string;
+  } | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const prevZoneRef = useRef<PlayerZone>('bedroom');
+  const welcomeShownRef = useRef(false);
   const [equippedSuitId, setEquippedSuitId] = useState<string | null>(null);
   const [suitUpSuitId, setSuitUpSuitId] = useState<string | null>(null);
   const [skipSuitUpSignal, setSkipSuitUpSignal] = useState(0);
@@ -122,6 +133,64 @@ export default function App() {
     const t = window.setTimeout(() => setLoaderDone(true), 700);
     return () => window.clearTimeout(t);
   }, [sceneReady]);
+
+  const pushGameNotice = useCallback(
+    (title: string, body: string, durationMs = 4600) => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+      setGameNotice({ id: Date.now() + Math.random(), title, body });
+      noticeTimerRef.current = window.setTimeout(() => {
+        setGameNotice(null);
+        noticeTimerRef.current = null;
+      }, durationMs);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!loaderDone || welcomeShownRef.current) return;
+    welcomeShownRef.current = true;
+    pushGameNotice(
+      'Explore the Room',
+      'Use W / A / S / D to walk, click to look around, and press E on markers like the PC, Audio, or Door.',
+      5800
+    );
+  }, [loaderDone, pushGameNotice]);
+
+  useEffect(() => {
+    if (prevZoneRef.current === playerZone) return;
+    prevZoneRef.current = playerZone;
+    if (playerZone === 'lab') {
+      pushGameNotice(
+        'Armor Lab',
+        equippedSuitId
+          ? 'Head to the Training Gate ahead and press E to open it.'
+          : 'Walk up to any suit bay and press E (or click) to suit up.',
+        4500
+      );
+    } else if (playerZone === 'arena') {
+      pushGameNotice(
+        'Training Dome',
+        equippedSuitId
+          ? 'Defeat the Mechs & Drones. Press F to fly, left click to fire, and Q / X / V for powers.'
+          : 'Head back to the Armor Lab to equip a suit first.',
+        4800
+      );
+    } else {
+      pushGameNotice(
+        'Bedroom',
+        'Click the PC to open the portfolio or Audio for music.',
+        3600
+      );
+    }
+  }, [playerZone, equippedSuitId, pushGameNotice]);
 
   useEffect(() => {
     soundEngine.setPcFan(pcOn);
@@ -305,11 +374,19 @@ export default function App() {
           setDoorOpen((prev) => {
             const next = !prev;
             soundEngine.playDoorOpen(next);
-            if (next && !labNoteSeen) {
-              if (document.pointerLockElement) document.exitPointerLock?.();
-              setLabNoteSeen(true);
-              setLabNoteStep(0);
-              setLabNoteOpen(true);
+            if (next) {
+              pushGameNotice(
+                'Armor Lab Open',
+                'Walk through the doorway to inspect and equip a suit.',
+                4200
+              );
+              if (!labNoteSeen) {
+                setLabNoteSeen(true);
+                setLabNoteStep(0);
+                setLabNoteOpen(true);
+              }
+            } else {
+              pushGameNotice('Armor Lab Closed', 'Press E anytime to open it again.', 2400);
             }
             return next;
           });
@@ -318,6 +395,13 @@ export default function App() {
           setTrainingDoorOpen((prev) => {
             const next = !prev;
             soundEngine.playBlastDoor(next);
+            pushGameNotice(
+              next ? 'Training Dome Open' : 'Training Dome Closed',
+              next
+                ? 'Step inside to test your suit against Mechs and Drones.'
+                : 'Press E at the gate to reopen the arena.',
+              3600
+            );
             return next;
           });
           break;
@@ -336,14 +420,25 @@ export default function App() {
           break;
       }
     },
-    [handleSitDown, equippedSuitId, labNoteSeen]
+    [handleSitDown, equippedSuitId, labNoteSeen, pushGameNotice]
   );
 
-  const handleSuitUpComplete = useCallback((suitId: string) => {
-    setHoverTarget(null);
-    setSuitUpSuitId(null);
-    setEquippedSuitId(suitId);
-  }, []);
+  const handleSuitUpComplete = useCallback(
+    (suitId: string) => {
+      setHoverTarget(null);
+      setSuitUpSuitId(null);
+      setEquippedSuitId(suitId);
+      const spec = ARMOR_SUITS.find((s) => s.id === suitId);
+      if (spec) {
+        pushGameNotice(
+          `${spec.mark} · ${spec.name}`,
+          'Press F to fly, left click to fire, and Q / X / V for powers. Press U to remove.',
+          5200
+        );
+      }
+    },
+    [pushGameNotice]
+  );
 
   const handleTeleport = useCallback((zone: PlayerZone) => {
     soundEngine.unlock();
@@ -387,7 +482,7 @@ export default function App() {
       {/* Dedicated WebGL 3D Bedroom + Nature Village + Sci-Fi Lab + 160m Test Bay Dome */}
       <RoomCanvas
         isSeated={isSeated}
-        paused={labNoteOpen}
+        paused={false}
         pcOn={pcOn}
         wallpaper={wallpaper}
         mood={mood}
@@ -503,103 +598,113 @@ export default function App() {
             </div>
           )}
 
-          <div
-            className="fixed top-4 left-4 z-10 px-3.5 py-2 rounded-lg pointer-events-none max-w-[300px]"
-            style={{ background: 'rgba(12, 16, 22, 0.78)', border: '1px solid rgba(255,255,255,0.12)' }}
-          >
-            <div className="text-[14px] font-semibold tracking-tight text-[#f6f3ed] leading-tight">
-              Portfolio
+          <div className="fixed top-4 left-4 z-10 pointer-events-none max-w-[300px]">
+            <div
+              className="px-3.5 py-2 rounded-lg"
+              style={{ background: 'rgba(12, 16, 22, 0.78)', border: '1px solid rgba(255,255,255,0.12)' }}
+            >
+              <div className="text-[14px] font-semibold tracking-tight text-[#f6f3ed] leading-tight">
+                Portfolio
+              </div>
+              {equippedSuit && (
+                <div className="mt-1.5 space-y-1">
+                  {(
+                    [
+                      ['Q', equippedSuit.abilityName, telemetry.abilityReady, telemetry.abilityCooldownPct, `#${equippedSuit.reactor.toString(16).padStart(6, '0')}`],
+                      ['X', equippedSuit.techniqueName, telemetry.techniqueReady, telemetry.techniqueCooldownPct, '#7ed8ff'],
+                      ['V', telemetry.overdriveActive ? `${equippedSuit.overdriveName} (ON)` : equippedSuit.overdriveName, telemetry.overdriveReady, telemetry.overdriveCooldownPct, '#ffbe5c'],
+                    ] as const
+                  ).map(([key, name, ready, pct, color]) => (
+                    <div key={key} className="flex items-center gap-2">
+                      <span className="w-3.5 text-[9px] font-mono font-bold text-[#e5eef6]">{key}</span>
+                      <div className="w-20 h-1.5 rounded-full bg-white/15 overflow-hidden shrink-0">
+                        <div
+                          className="h-full transition-all duration-100"
+                          style={{
+                            width: `${Math.round((1 - pct) * 100)}%`,
+                            background: ready || (key === 'V' && telemetry.overdriveActive) ? color : '#7a8796',
+                          }}
+                        />
+                      </div>
+                      <span className="text-[9.5px] font-mono text-[#c5dceb] truncate">{name}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-            {equippedSuit && (
-              <div className="mt-1.5 space-y-1">
+          </div>
+
+          {/* Right-side irregular white paper control tips note */}
+          {showTips && (
+          <div className="fixed right-4 top-1/2 -translate-y-1/2 z-10 pointer-events-none paper-note-wrap">
+            <div
+              className="paper-tape w-12 h-3.5 rounded-[2px] absolute -top-2 left-1/2 -translate-x-1/2 z-20"
+              aria-hidden="true"
+            />
+            <div className="paper-note px-4 py-3.5 min-w-[186px] text-[#1f1c17]">
+              <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-[#8b7e66]/25">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#6d5f47]">
+                  Controls
+                </span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#c96f32]/80" aria-hidden="true" />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
                 {(
                   [
-                    ['Q', equippedSuit.abilityName, telemetry.abilityReady, telemetry.abilityCooldownPct, `#${equippedSuit.reactor.toString(16).padStart(6, '0')}`],
-                    ['X', equippedSuit.techniqueName, telemetry.techniqueReady, telemetry.techniqueCooldownPct, '#7ed8ff'],
-                    ['V', telemetry.overdriveActive ? `${equippedSuit.overdriveName} (ON)` : equippedSuit.overdriveName, telemetry.overdriveReady, telemetry.overdriveCooldownPct, '#ffbe5c'],
+                    ['W', 'Move forward'],
+                    ['S', 'Backward'],
+                    ['A', 'Left'],
+                    ['D', 'Right'],
+                    ['Click', 'Look around'],
+                    ['E', 'Interact'],
+                    ['ESC', 'Free cursor'],
+                    ...(equippedSuit
+                      ? ([
+                          ['F', telemetry.flying ? 'Land' : 'Fly'],
+                          ['LMB', 'Shoot beam'],
+                          ['Q', 'Power'],
+                          ['X', 'Tech'],
+                          ['V', 'Surge'],
+                          ['U', 'Remove suit'],
+                        ] as const)
+                      : []),
                   ] as const
-                ).map(([key, name, ready, pct, color]) => (
-                  <div key={key} className="flex items-center gap-2">
-                    <span className="w-3.5 text-[9px] font-mono font-bold text-[#e5eef6]">{key}</span>
-                    <div className="w-20 h-1.5 rounded-full bg-white/15 overflow-hidden shrink-0">
-                      <div
-                        className="h-full transition-all duration-100"
-                        style={{
-                          width: `${Math.round((1 - pct) * 100)}%`,
-                          background: ready || (key === 'V' && telemetry.overdriveActive) ? color : '#7a8796',
-                        }}
-                      />
-                    </div>
-                    <span className="text-[9.5px] font-mono text-[#c5dceb] truncate">{name}</span>
+                ).map(([k, desc]) => (
+                  <div key={k} className="flex items-center justify-between gap-3 text-[11px] leading-none">
+                    <kbd
+                      className="px-1.5 py-1 rounded-[4px] font-mono text-[10px] font-bold text-[#1b1814] min-w-[40px] text-center shadow-[0_1px_0_rgba(0,0,0,0.22)]"
+                      style={{
+                        background: '#ffffff',
+                        border: '1px solid rgba(40, 34, 24, 0.28)',
+                      }}
+                    >
+                      {k}
+                    </kbd>
+                    <span className="text-[#2f2a22] font-medium tracking-tight text-right">{desc}</span>
                   </div>
                 ))}
               </div>
-            )}
+            </div>
           </div>
+          )}
 
-          {/* Right-side game-style control tips */}
-          <div
-            className="fixed right-4 top-1/2 -translate-y-1/2 z-10 px-3 py-2.5 rounded-lg pointer-events-none flex flex-col gap-1.5"
-            style={{
-              background: 'rgba(12, 16, 22, 0.72)',
-              border: '1px solid rgba(255,255,255,0.12)',
-              backdropFilter: 'blur(6px)',
-            }}
-          >
-            {(
-              [
-                ['WASD', 'Move'],
-                ['Click', 'Lock cursor'],
-                ['ESC', 'Unlock cursor'],
-                ...(equippedSuit
-                  ? ([
-                      ['F', telemetry.flying ? 'Land' : 'Fly'],
-                      ['LMB', 'Shoot beam'],
-                      ['Q', 'Power'],
-                      ['X', 'Tech'],
-                      ['V', 'Surge'],
-                    ] as const)
-                  : []),
-              ] as const
-            ).map(([k, desc]) => (
-              <div key={k} className="flex items-center justify-end gap-2 text-[10.5px]">
-                <span className="text-[#c9c3b8] tracking-wide">{desc}</span>
-                <kbd
-                  className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold text-[#f5e7c8] min-w-[38px] text-center"
-                  style={{
-                    background: 'rgba(255,255,255,0.1)',
-                    border: '1px solid rgba(255,220,165,0.28)',
-                  }}
-                >
-                  {k}
-                </kbd>
-              </div>
-            ))}
-          </div>
-
-          {/* Live Combat + Flight Telemetry Panel */}
-          {(equippedSuit || playerZone !== 'bedroom') && (
+          {/* Quiet toast notification */}
+          {showTips && gameNotice && !telemetry.boostNotice && !musicOpen && (
             <div
-              className="fixed top-4 right-4 z-10 px-3.5 py-2 rounded-lg text-right pointer-events-none font-mono"
+              key={gameNotice.id}
+              className="animate-game-toast fixed top-4 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded pointer-events-none max-w-[380px] text-center shadow-lg"
               style={{
-                background: 'rgba(10, 14, 22, 0.84)',
-                border: `1px solid ${equippedSuit ? `#${equippedSuit.reactor.toString(16).padStart(6, '0')}55` : 'rgba(94,230,255,0.28)'}`,
+                background: 'rgba(18, 18, 20, 0.86)',
+                border: '1px solid rgba(255,255,255,0.14)',
               }}
             >
-              <div className="text-[10px] tracking-widest uppercase text-[#8fc9e3]">
-                Wave {telemetry.wave} · {telemetry.robotsAlive}/{telemetry.totalRobots} Mechs · {telemetry.dronesAlive}/{telemetry.totalDrones} Drones
+              <div className="text-[12px] font-medium text-[#f5f3ee] leading-snug">
+                {gameNotice.title}
               </div>
-              <div className="text-[16px] font-bold text-[#f4f8fc] leading-tight">
-                {telemetry.score} <span className="text-[10px] font-normal text-[#9fb2c7]">PTS</span>
+              <div className="text-[11px] text-[#c7c3ba] mt-0.5 leading-snug">
+                {gameNotice.body}
               </div>
-              {equippedSuit && (
-                <div className="text-[10px] text-[#9de2ff] mt-0.5">
-                  {telemetry.flying ? 'FLIGHT' : 'GROUND'} · ALT {telemetry.altitude.toFixed(1)}m · {telemetry.speed.toFixed(1)} m/s
-                </div>
-              )}
-              {pointerLocked && (
-                <div className="text-[9.5px] text-[#98a8ba] mt-0.5">Esc unlock cursor</div>
-              )}
             </div>
           )}
 
@@ -645,24 +750,24 @@ export default function App() {
             )}
           </div>
 
-          {/* Proximity 3D pointer callouts pointing to Music Player, PC, Door, Curtains, Training Gate */}
-          {!musicOpen && !labNoteOpen && callouts.length > 0 && (
+          {/* 3D object pointer callouts (computer, audio, door, curtains, lamps, suits, training gate) */}
+          {showTips && !musicOpen && callouts.length > 0 && (
             <div className="fixed inset-0 pointer-events-none z-10 overflow-hidden">
               {callouts.map((c) => {
                 const isRight = c.side === 'right';
-                const dx = isRight ? 54 : -54;
-                const dy = -26;
+                const dx = isRight ? 46 : -46;
+                const dy = -22;
                 return (
                   <div key={c.id} className="absolute" style={{ left: c.x, top: c.y }}>
-                    {/* Glowing anchor dot on the 3D object */}
+                    {/* Small anchor dot on the 3D object */}
                     <div
-                      className="absolute -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full"
+                      className="absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full"
                       style={{
-                        background: '#f5d298',
-                        boxShadow: '0 0 0 3px rgba(245,210,152,0.28), 0 0 12px rgba(245,210,152,0.85)',
+                        background: '#f5efe2',
+                        boxShadow: '0 0 0 2px rgba(15,15,15,0.55)',
                       }}
                     />
-                    {/* Leader pointer line */}
+                    {/* Simple leader line */}
                     <svg
                       className="absolute overflow-visible pointer-events-none"
                       style={{ left: 0, top: 0 }}
@@ -670,28 +775,27 @@ export default function App() {
                       height="1"
                     >
                       <polyline
-                        points={`0,0 ${dx * 0.55},${dy} ${dx},${dy}`}
+                        points={`0,0 ${dx * 0.5},${dy} ${dx},${dy}`}
                         fill="none"
-                        stroke="rgba(245,210,152,0.85)"
-                        strokeWidth="1.5"
+                        stroke="rgba(245,239,226,0.78)"
+                        strokeWidth="1.25"
                       />
                     </svg>
-                    {/* Label card at the other end of the pointer */}
+                    {/* Compact label at the other end of the pointer */}
                     <button
                       type="button"
                       onClick={() => handleAction(c.action)}
-                      className="absolute -translate-y-1/2 px-2.5 py-1.5 rounded-md text-left pointer-events-auto cursor-pointer whitespace-nowrap shadow-lg"
+                      className="absolute -translate-y-1/2 px-2 py-1 rounded text-left pointer-events-auto cursor-pointer whitespace-nowrap shadow-md"
                       style={{
                         left: isRight ? dx : undefined,
                         right: isRight ? undefined : -dx,
                         top: dy,
-                        background: 'rgba(14, 17, 22, 0.88)',
-                        border: '1px solid rgba(245,210,152,0.4)',
-                        backdropFilter: 'blur(6px)',
+                        background: 'rgba(18, 18, 20, 0.86)',
+                        border: '1px solid rgba(255,255,255,0.18)',
                       }}
                     >
-                      <div className="text-[11px] font-semibold text-[#f8e7c4] leading-tight">{c.title}</div>
-                      <div className="text-[10px] text-[#d2ccc0] leading-tight mt-0.5">{c.hint}</div>
+                      <div className="text-[11px] font-medium text-[#f5f2eb] leading-tight">{c.title}</div>
+                      <div className="text-[10px] text-[#c7c2b8] leading-tight">{c.hint}</div>
                     </button>
                   </div>
                 );
@@ -699,100 +803,101 @@ export default function App() {
             </div>
           )}
 
-          {hoverTarget && !musicOpen && !labNoteOpen && (
+          {!musicOpen && (hoverTarget || showTips) && (
             <div
-              className="fixed bottom-6 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-md text-[12px] font-medium text-[#f8f5ef] whitespace-nowrap pointer-events-none"
+              className="fixed bottom-5 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 rounded text-[11.5px] text-[#eae7e0] whitespace-nowrap pointer-events-none"
               style={{
-                background: 'rgba(20, 18, 15, 0.86)',
-                border: '1px solid rgba(255,220,170,0.28)',
+                background: 'rgba(18, 18, 20, 0.82)',
+                border: '1px solid rgba(255,255,255,0.14)',
               }}
             >
-              Press <span className="font-mono font-semibold text-[#f4c98c]">E</span> or click · {hoverTarget.label}
+              {hoverTarget ? (
+                <>Press E or click · {hoverTarget.label}</>
+              ) : playerZone === 'bedroom' ? (
+                <>Click the PC for the portfolio, Audio for music, or press E on the door</>
+              ) : playerZone === 'lab' ? (
+                <>Press E near any suit to equip · Training gate is straight ahead</>
+              ) : (
+                <>F fly · Left click fire · Q / X / V powers</>
+              )}
             </div>
           )}
 
-          {/* First-time Armor Lab Guide Note (pauses & blurs background) */}
-          {labNoteOpen && (
-            <div
-              className="fixed inset-0 z-40 flex items-center justify-center p-4"
-              style={{
-                background: 'rgba(6, 9, 14, 0.55)',
-                backdropFilter: 'blur(10px)',
-                WebkitBackdropFilter: 'blur(10px)',
-              }}
-            >
+          {/* Hide / Show tips button */}
+          <button
+            type="button"
+            onClick={() => setShowTips((v) => !v)}
+            className="fixed bottom-4 right-4 z-30 h-9 px-3 rounded flex items-center gap-2 text-[12px] text-[#eceae4] hover:text-white cursor-pointer shadow-md"
+            style={{
+              background: 'rgba(18, 18, 20, 0.84)',
+              border: '1px solid rgba(255,255,255,0.16)',
+            }}
+          >
+            {showTips ? <EyeOff size={15} /> : <Eye size={15} />}
+            <span>{showTips ? 'Hide tips' : 'Show tips'}</span>
+          </button>
+
+          {/* Non-blocking Armor Lab Guide Card (doors keep animating smoothly with zero freeze/blur) */}
+          {showTips && labNoteOpen && (
+            <div className="fixed bottom-4 left-4 z-20 pointer-events-none max-w-[330px] w-[calc(100vw-2rem)]">
               {(() => {
                 const notes = [
                   {
-                    tag: 'Step 1 of 3 · Armor Lab',
+                    tag: 'Tip 1 of 3 · Armor Lab',
                     title: 'Select & Equip a Suit',
-                    body: 'Walk into the suit room ahead, approach any armor bay, and press E (or click the suit) to equip it. Each suit comes with its own look, flight speed, and abilities.',
+                    body: 'Walk into the suit room ahead, approach any armor bay, and press E (or click the suit) to equip it.',
                   },
                   {
-                    tag: 'Step 2 of 3 · Training Ground',
-                    title: 'Enter the 160m Dome Arena',
-                    body: 'Walk to the Training Dome Gate at the far end of the suit room and press E to open it. Inside, you can test your suit against patrolling Doctor Doom enemies and aerial drones.',
+                    tag: 'Tip 2 of 3 · Training Ground',
+                    title: 'Enter the Training Dome',
+                    body: 'Walk to the blast gate at the far end of the lab and press E to open the 160m arena.',
                   },
                   {
-                    tag: 'Step 3 of 3 · Suit Controls',
+                    tag: 'Tip 3 of 3 · Suit Controls',
                     title: 'Fly & Use Suit Powers',
-                    body: 'Press F (or double-tap Space) to fly, hold Left Click to shoot energy beams, and press Q (Power), X (Tech), or V (Surge) to trigger special abilities. Press U anytime to remove the suit.',
+                    body: 'Press F to fly, hold Left Click for beams, and press Q (Power), X (Tech), or V (Surge). Press U to remove.',
                   },
                 ];
                 const current = notes[labNoteStep];
                 const isLast = labNoteStep === notes.length - 1;
                 return (
                   <div
-                    className="w-full max-w-[380px] rounded-xl p-5 text-[#f4f6f9] shadow-2xl space-y-4"
+                    className="pointer-events-auto rounded-md p-3.5 text-[#eceae4] shadow-lg space-y-2"
                     style={{
-                      background: 'rgba(14, 18, 26, 0.94)',
-                      border: '1px solid rgba(126, 216, 255, 0.35)',
+                      background: 'rgba(18, 18, 20, 0.9)',
+                      border: '1px solid rgba(255, 255, 255, 0.14)',
                     }}
                   >
-                    <div className="space-y-1">
-                      <div className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#8ad8ff]">
-                        {current.tag}
+                    <div className="space-y-0.5">
+                      <div className="text-[10.5px] text-[#a9a49a]">
+                        {labNoteStep + 1} / {notes.length}
                       </div>
-                      <h3 className="text-[17px] font-semibold tracking-tight text-white">
+                      <h3 className="text-[13px] font-medium text-[#f5f3ee]">
                         {current.title}
                       </h3>
                     </div>
 
-                    <p className="text-[13px] leading-relaxed text-[#cfd6e0]">
+                    <p className="text-[11.5px] leading-relaxed text-[#cac6bd]">
                       {current.body}
                     </p>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                      <div className="flex items-center gap-1.5">
-                        {notes.map((_, i) => (
-                          <span
-                            key={i}
-                            className="h-1.5 rounded-full transition-all"
-                            style={{
-                              width: i === labNoteStep ? '18px' : '6px',
-                              background: i === labNoteStep ? '#7ed8ff' : 'rgba(255,255,255,0.22)',
-                            }}
-                          />
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => setLabNoteOpen(false)}
+                        className="px-2.5 py-1 rounded text-[11px] text-[#d6d3cb] hover:text-white bg-white/10 hover:bg-white/15 cursor-pointer"
+                      >
+                        Close
+                      </button>
+                      {!isLast && (
                         <button
                           type="button"
-                          onClick={() => setLabNoteOpen(false)}
-                          className="px-3 py-1.5 rounded-md text-[12px] font-medium text-[#d6dce6] bg-white/10 hover:bg-white/20 cursor-pointer"
+                          onClick={() => setLabNoteStep((s) => Math.min(notes.length - 1, s + 1))}
+                          className="px-2.5 py-1 rounded text-[11px] font-medium text-[#151517] bg-[#f0ede6] hover:bg-white cursor-pointer"
                         >
-                          Close
+                          Next
                         </button>
-                        {!isLast && (
-                          <button
-                            type="button"
-                            onClick={() => setLabNoteStep((s) => Math.min(notes.length - 1, s + 1))}
-                            className="px-3.5 py-1.5 rounded-md text-[12px] font-semibold text-[#0a131c] bg-[#7ed8ff] hover:bg-[#9ce2ff] cursor-pointer"
-                          >
-                            Next
-                          </button>
-                        )}
-                      </div>
+                      )}
                     </div>
                   </div>
                 );

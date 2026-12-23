@@ -1,7 +1,97 @@
-import { useEffect, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ExternalLink, RotateCw } from 'lucide-react';
 import { BLOG_POSTS, PORTFOLIO_PROFILE, PORTFOLIO_PROJECTS } from '../../../data/portfolio';
 import { soundEngine } from '../../../audio/soundEngine';
+
+function resolveBrowserInput(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  if (
+    trimmed.startsWith('home://') ||
+    trimmed.startsWith('pranav://') ||
+    trimmed.startsWith('retro://') ||
+    trimmed.startsWith('search://') ||
+    trimmed.startsWith('wiki://')
+  ) {
+    return trimmed;
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  // Treat domain-like strings (no spaces, contains dot or localhost:port) as real website URLs.
+  if (!/\s/.test(trimmed) && (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/:?#].*)?$/i.test(trimmed) || /^localhost(:\d+)?(\/.*)?$/i.test(trimmed))) {
+    const scheme = /^localhost(:\d+)?/i.test(trimmed) ? 'http://' : 'https://';
+    return `${scheme}${trimmed}`;
+  }
+  return `search://${encodeURIComponent(trimmed)}`;
+}
+
+function isExternalWebUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
+/** Converts normal YouTube watch/shorts/youtu.be/playlist links to official embed URLs that actually work in iframes. */
+function toYouTubeEmbedUrl(rawUrl: string): string | null {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = u.pathname.replace('/', '').trim();
+      if (id) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0`;
+    }
+    if (host === 'youtube.com' || host === 'm.youtube.com') {
+      if (u.pathname.startsWith('/embed/')) return rawUrl;
+      const v = u.searchParams.get('v');
+      if (v) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v)}?rel=0`;
+      const shorts = u.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]+)/);
+      if (shorts?.[1]) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(shorts[1])}?rel=0`;
+      const live = u.pathname.match(/^\/live\/([a-zA-Z0-9_-]+)/);
+      if (live?.[1]) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(live[1])}?rel=0`;
+      const list = u.searchParams.get('list');
+      if (list) return `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(list)}`;
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return null;
+}
+
+const KNOWN_FRAME_BLOCKED_HOSTS = [
+  'google.com',
+  'www.google.com',
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'github.com',
+  'www.github.com',
+  'instagram.com',
+  'www.instagram.com',
+  'facebook.com',
+  'www.facebook.com',
+  'x.com',
+  'twitter.com',
+  'www.twitter.com',
+  'reddit.com',
+  'www.reddit.com',
+  'linkedin.com',
+  'www.linkedin.com',
+  'netflix.com',
+  'www.netflix.com',
+];
+
+function isKnownFrameBlocked(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    // Official YouTube embed URLs ARE allowed in iframes.
+    if (u.pathname.startsWith('/embed/') && (host.includes('youtube.com') || host.includes('youtube-nocookie.com'))) {
+      return false;
+    }
+    return KNOWN_FRAME_BLOCKED_HOSTS.some((b) => host === b || host.endsWith(`.${b}`));
+  } catch {
+    return false;
+  }
+}
 
 interface GuestEntry {
   id: string;
@@ -57,20 +147,19 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
   const [webResults, setWebResults] = useState<WikiSearchResult[]>([]);
   const [wikiArticle, setWikiArticle] = useState<{ title: string; extract: string; url: string } | null>(null);
 
+  // External website iframe browsing state
+  const [iframeKey, setIframeKey] = useState(0);
+  const [iframeLoading, setIframeLoading] = useState(false);
+  const [iframeNotice, setIframeNotice] = useState<string | null>(null);
+  const iframeTimerRef = useRef<number | null>(null);
+
   const navigate = (input: string) => {
     soundEngine.playClick();
-    const trimmed = input.trim();
-    if (!trimmed) return;
-    let url = trimmed;
-    const isInternal =
-      url.startsWith('home://') ||
-      url.startsWith('pranav://') ||
-      url.startsWith('retro://') ||
-      url.startsWith('search://') ||
-      url.startsWith('wiki://');
-    if (!isInternal) {
-      // Treat plain text queries directly as live web searches!
-      url = `search://${encodeURIComponent(trimmed)}`;
+    let url = resolveBrowserInput(input);
+    if (!url) return;
+    if (isExternalWebUrl(url)) {
+      const ytEmbed = toYouTubeEmbedUrl(url);
+      if (ytEmbed) url = ytEmbed;
     }
     const nextHist = history.slice(0, histIdx + 1);
     nextHist.push(url);
@@ -80,40 +169,81 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
     setActivePostId(null);
   };
 
+  const refresh = () => {
+    soundEngine.playClick();
+    if (isExternalWebUrl(currentUrl)) {
+      setIframeLoading(true);
+      setIframeNotice(null);
+      setIframeKey((k) => k + 1);
+    } else if (currentUrl.startsWith('search://') || currentUrl.startsWith('wiki://')) {
+      setIframeKey((k) => k + 1);
+    }
+  };
+
+  // Track external iframe loading state with a timeout so blocked or slow sites never stay stuck.
+  useEffect(() => {
+    if (iframeTimerRef.current !== null) {
+      window.clearTimeout(iframeTimerRef.current);
+      iframeTimerRef.current = null;
+    }
+    if (!isExternalWebUrl(currentUrl)) {
+      setIframeLoading(false);
+      setIframeNotice(null);
+      return;
+    }
+    setIframeLoading(true);
+    setIframeNotice(null);
+    iframeTimerRef.current = window.setTimeout(() => {
+      setIframeLoading(false);
+      setIframeNotice(
+        'This site is taking too long or blocks embedding inside an iframe (X-Frame-Options / CSP). You can open it directly in a new tab.'
+      );
+    }, 10000);
+    return () => {
+      if (iframeTimerRef.current !== null) {
+        window.clearTimeout(iframeTimerRef.current);
+        iframeTimerRef.current = null;
+      }
+    };
+  }, [currentUrl, iframeKey]);
+
   // Run real CORS-enabled live web search via Wikipedia API when on search://
   useEffect(() => {
     if (!currentUrl.startsWith('search://')) return;
     const q = decodeURIComponent(currentUrl.replace('search://', '')).trim();
     if (!q) return;
 
-    let cancelled = false;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
     setWebLoading(true);
     setWebError(null);
     setWebResults([]);
 
     const endpoint = `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=8&srsearch=${encodeURIComponent(q)}`;
-    fetch(endpoint)
+    fetch(endpoint, { signal: controller.signal })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
       })
       .then((data) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const list = (data?.query?.search ?? []) as WikiSearchResult[];
         setWebResults(list);
       })
       .catch(() => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setWebError('Live web search could not reach the internet right now. Showing local portfolio matches below.');
       })
       .finally(() => {
-        if (!cancelled) setWebLoading(false);
+        window.clearTimeout(timeoutId);
+        if (!controller.signal.aborted) setWebLoading(false);
       });
 
     return () => {
-      cancelled = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, [currentUrl]);
+  }, [currentUrl, iframeKey]);
 
   // Fetch full readable article summary when clicking a live search hit
   useEffect(() => {
@@ -121,16 +251,17 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
     const title = decodeURIComponent(currentUrl.replace('wiki://', '')).trim();
     if (!title) return;
 
-    let cancelled = false;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
     setWebLoading(true);
     setWebError(null);
     setWikiArticle(null);
 
     const endpoint = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exintro=0&exchars=3200&format=json&origin=*&titles=${encodeURIComponent(title)}`;
-    fetch(endpoint)
+    fetch(endpoint, { signal: controller.signal })
       .then((res) => res.json())
       .then((data) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const pages = data?.query?.pages ?? {};
         const firstKey = Object.keys(pages)[0];
         const page = pages[firstKey];
@@ -145,16 +276,18 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
         }
       })
       .catch(() => {
-        if (!cancelled) setWebError('Could not load live article.');
+        if (!controller.signal.aborted) setWebError('Could not load live article.');
       })
       .finally(() => {
-        if (!cancelled) setWebLoading(false);
+        window.clearTimeout(timeoutId);
+        if (!controller.signal.aborted) setWebLoading(false);
       });
 
     return () => {
-      cancelled = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, [currentUrl]);
+  }, [currentUrl, iframeKey]);
 
   const goBack = () => {
     if (histIdx > 0) {
@@ -539,6 +672,9 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
         <button type="button" disabled={histIdx >= history.length - 1} onClick={goForward} className="win-btn px-2 py-0.5 text-[11px]">
           →
         </button>
+        <button type="button" onClick={refresh} title="Reload" className="win-btn px-1.5 py-0.5 text-[11px] inline-flex items-center">
+          <RotateCw size={12} />
+        </button>
         <button type="button" onClick={() => navigate('home://portal')} className="win-btn px-2 py-0.5 text-[11px]">
           Home
         </button>
@@ -552,13 +688,24 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
           <input
             value={addressInput}
             onChange={(e) => setAddressInput(e.target.value)}
-            placeholder="Enter URL or type to search the web..."
+            placeholder="Enter any URL (e.g. example.com) or search term..."
             className="flex-1 win-bevel-in px-2 py-0.5 text-[11.5px] font-mono outline-none min-w-0 bg-white text-black"
           />
           <button type="submit" className="win-btn px-2.5 py-0.5 text-[11px] font-semibold">
             Go
           </button>
         </form>
+        {isExternalWebUrl(currentUrl) && (
+          <a
+            href={currentUrl}
+            target="_blank"
+            rel="noreferrer"
+            title="Open in new tab"
+            className="win-btn px-2 py-0.5 text-[11px] inline-flex items-center gap-1 no-underline shrink-0"
+          >
+            <ExternalLink size={11} /> Tab
+          </a>
+        )}
       </div>
 
       {/* Bookmarks bar */}
@@ -570,6 +717,8 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
           ['Certifications', 'pranav://certs'],
           ['Guestbook', 'retro://guestbook'],
           ['Wiki', 'retro://wiki'],
+          ['Wikipedia', 'https://en.m.wikipedia.org'],
+          ['Example.com', 'https://example.com'],
         ].map(([lbl, url]) => (
           <button
             key={url}
@@ -582,14 +731,98 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
         ))}
       </div>
 
-      {/* White web viewport */}
-      <div className="flex-1 win-bevel-in overflow-y-auto win-scrollbar bg-white text-black">
-        {renderPage()}
-      </div>
+      {/* Web viewport: real sandboxed iframe for http/https URLs, honest fallback for frame-blocked sites */}
+      {isExternalWebUrl(currentUrl) ? (
+        isKnownFrameBlocked(currentUrl) ? (
+          <div className="flex-1 win-bevel-in bg-white text-black flex items-center justify-center p-6">
+            <div className="max-w-md w-full text-center space-y-3">
+              <div className="text-[15px] font-bold text-[#111]">
+                This website blocks embedding inside frames
+              </div>
+              <p className="text-[12px] text-[#444] leading-relaxed">
+                <strong>{currentUrl}</strong> sends browser security headers (<code>X-Frame-Options</code> / CSP) that stop any website from displaying it inside an in-page iframe.
+              </p>
+              {currentUrl.toLowerCase().includes('youtube') && (
+                <p className="text-[11.5px] text-[#444] bg-[#f4f2ec] border border-[#d4d0c8] p-2.5 text-left">
+                  Tip: Paste a specific YouTube <strong>video, Shorts, or playlist link</strong> (e.g. <code>youtube.com/watch?v=...</code> or <code>youtu.be/...</code>) in the address bar above to watch it directly inside this PC!
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <a
+                  href={currentUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="win-btn px-3.5 py-1.5 text-[11.5px] font-semibold inline-flex items-center gap-1.5 no-underline"
+                >
+                  Open in new tab <ExternalLink size={12} />
+                </a>
+                {currentUrl.toLowerCase().includes('google') && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('home://portal')}
+                    className="win-btn px-3 py-1.5 text-[11.5px] cursor-pointer"
+                  >
+                    Use in-PC search
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 flex flex-col min-h-0 win-bevel-in bg-white text-black">
+            <div className="px-2.5 py-1.5 text-[11px] bg-[#f4f2ec] border-b border-[#d4d0c8] flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <span className="text-[#444]">
+                {iframeLoading
+                  ? `Loading ${currentUrl}...`
+                  : iframeNotice
+                    ? iframeNotice
+                    : 'If the page appears blank, that site blocks iframe embedding (X-Frame-Options / CSP).'}
+              </span>
+              <a
+                href={currentUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="win-btn px-2 py-0.5 text-[10.5px] font-semibold inline-flex items-center gap-1 no-underline shrink-0"
+              >
+                Open in new tab <ExternalLink size={10} />
+              </a>
+            </div>
+            <iframe
+              key={`${currentUrl}-${iframeKey}`}
+              src={currentUrl}
+              title={currentUrl}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
+              referrerPolicy="no-referrer-when-downgrade"
+              className="flex-1 w-full border-0 bg-white"
+              onLoad={() => {
+                if (iframeTimerRef.current !== null) {
+                  window.clearTimeout(iframeTimerRef.current);
+                  iframeTimerRef.current = null;
+                }
+                setIframeLoading(false);
+              }}
+              onError={() => {
+                if (iframeTimerRef.current !== null) {
+                  window.clearTimeout(iframeTimerRef.current);
+                  iframeTimerRef.current = null;
+                }
+                setIframeLoading(false);
+                setIframeNotice('This site could not be embedded here. Use "Open in new tab" to view it.');
+              }}
+            />
+          </div>
+        )
+      ) : (
+        <div className="flex-1 win-bevel-in overflow-y-auto win-scrollbar bg-white text-black">
+          {renderPage()}
+        </div>
+      )}
 
       {/* Status bar */}
       <div className="text-[10.5px] px-2 py-0.5 flex justify-between shrink-0" style={{ color: 'var(--win-text-muted)' }}>
-        <span>{webLoading ? 'Connecting...' : 'Done'}</span>
+        <span>{webLoading || iframeLoading ? 'Loading...' : 'Done'}</span>
         <span className="truncate max-w-[70%]">{currentUrl}</span>
       </div>
     </div>

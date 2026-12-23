@@ -412,6 +412,8 @@ export function buildSuitUpStage(
   rimLight.position.set(-0.7, 2.0, -1.4);
 
   let activeSpec: SuitSpec | null = null;
+  let disposed = false;
+  let deferredCleanupTimer: number | null = null;
   let activeArmor: ReturnType<typeof buildArmoredSuit> | null = null;
   let onCompleteCb: ((spec: SuitSpec) => void) | null = null;
   let elapsed = 0;
@@ -476,6 +478,10 @@ export function buildSuitUpStage(
   ];
 
   const cleanupArmor = () => {
+    if (deferredCleanupTimer !== null) {
+      window.clearTimeout(deferredCleanupTimer);
+      deferredCleanupTimer = null;
+    }
     partSlots.forEach((s) => s.part.parent?.remove(s.part));
     partSlots = [];
     if (activeArmor) {
@@ -483,6 +489,28 @@ export function buildSuitUpStage(
       activeArmor.dispose();
       activeArmor = null;
     }
+  };
+
+  const scheduleCleanupArmor = () => {
+    if (deferredCleanupTimer !== null) {
+      window.clearTimeout(deferredCleanupTimer);
+    }
+    const armorToDispose = activeArmor;
+    const slotsToDetach = partSlots;
+    partSlots = [];
+    activeArmor = null;
+    slotsToDetach.forEach((s) => {
+      s.part.visible = false;
+      s.part.parent?.remove(s.part);
+    });
+    if (!armorToDispose) return;
+    armorToDispose.group.visible = false;
+    deferredCleanupTimer = window.setTimeout(() => {
+      deferredCleanupTimer = null;
+      if (disposed) return;
+      armorToDispose.group.parent?.remove(armorToDispose.group);
+      armorToDispose.dispose();
+    }, 180);
   };
 
   const resetPose = () => {
@@ -638,7 +666,7 @@ export function buildSuitUpStage(
     stageLight.intensity = 0;
     rimLight.intensity = 0;
     resetPose();
-    cleanupArmor();
+    scheduleCleanupArmor();
     if (spec && cb) cb(spec);
   };
 
@@ -929,6 +957,7 @@ export function buildSuitUpStage(
     cancel,
     update,
     dispose: () => {
+      disposed = true;
       cleanupArmor();
       if (skinnedBoy) {
         skinnedBoy.geometry.dispose();
