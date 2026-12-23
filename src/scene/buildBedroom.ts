@@ -53,6 +53,8 @@ export interface BedroomSceneRefs {
   interactables: THREE.Object3D[];
   doorPivot: THREE.Group;
   doorPanel: THREE.Mesh;
+  leftCurtain: THREE.Group;
+  rightCurtain: THREE.Group;
   lab: SciFiLabRefs;
   pcFans: THREE.Object3D[];
   ceilingFan: THREE.Group;
@@ -2014,6 +2016,8 @@ export function buildBedroomScene(
     interactables,
     doorPivot,
     doorPanel,
+    leftCurtain,
+    rightCurtain,
     lab,
     pcFans,
     ceilingFan,
@@ -2052,7 +2056,13 @@ export function buildBedroomScene(
       }
     },
     updateCurtains: (dt: number, closed: boolean) => {
-      curtainBlend = THREE.MathUtils.damp(curtainBlend, closed ? 1 : 0, 5.5, dt);
+      const target = closed ? 1 : 0;
+      if (Math.abs(curtainBlend - target) < 0.0005) {
+        if (curtainBlend === target) return;
+        curtainBlend = target;
+      } else {
+        curtainBlend = THREE.MathUtils.damp(curtainBlend, target, 5.5, dt);
+      }
       const scaleZ = THREE.MathUtils.lerp(1.0, 5.1, curtainBlend);
       leftCurtain.scale.z = scaleZ;
       rightCurtain.scale.z = scaleZ;

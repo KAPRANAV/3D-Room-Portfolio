@@ -1022,7 +1022,7 @@ export function RoomCanvas({
     const checkCollision = (x: number, z: number, y: number, r: number): boolean => {
       const doorOpenNow = stateRef.current.doorOpen;
       const blastOpenNow = stateRef.current.trainingDoorOpen;
-      const inDoorwayX = x > DOOR_MIN_X + r * 0.65 && x < DOOR_MAX_X - r * 0.65;
+      const inDoorwayX = x > DOOR_MIN_X + r * 0.3 && x < DOOR_MAX_X - r * 0.3;
       const inBlastX = x > -BLAST_DOOR_HALF_W + r * 0.65 && x < BLAST_DOOR_HALF_W - r * 0.65;
 
       if (z < ROOM_D / 2) {
@@ -1561,11 +1561,15 @@ export function RoomCanvas({
       }
       raycaster.setFromCamera(_ndc, camera);
       const hitsList = raycaster.intersectObjects(sceneRefs.interactables, false);
-      if (hitsList.length > 0) {
-        const obj = hitsList[0].object;
+      const inBedroom = playerPos.z < ROOM_D / 2;
+      for (let i = 0; i < hitsList.length; i++) {
+        const obj = hitsList[i].object;
         const action = obj.userData.action as InteractiveAction | undefined;
         const label = obj.userData.label as string | undefined;
-        if (action && label) return { action, label };
+        if (!action || !label) continue;
+        // Prevent clicking through the bedroom wall or closed door onto lab suits / training gate
+        if (inBedroom && (action.startsWith('suit:') || action === 'training-door')) continue;
+        return { action, label };
       }
       return null;
     };
@@ -1772,6 +1776,7 @@ export function RoomCanvas({
     let lastCalloutSig = '';
     let hadCallouts = false;
     let lastShowDome: boolean | null = null;
+    let lastShowVillage: boolean | null = null;
     let lastBlastLedOpen: boolean | null = null;
     const _calloutTmp = new THREE.Vector3();
     const CALLOUT_ANCHORS: {
@@ -1788,7 +1793,7 @@ export function RoomCanvas({
         action: 'pc-sit',
         title: 'Computer',
         hint: 'Open portfolio desktop',
-        pos: new THREE.Vector3(-0.1, 1.18, -2.95),
+        pos: new THREE.Vector3(-0.2, 1.1, -3.15),
         maxDist: 7.2,
         zone: 'bedroom',
       },
@@ -1797,7 +1802,7 @@ export function RoomCanvas({
         action: 'vinyl',
         title: 'Audio',
         hint: 'Play music or pick a song',
-        pos: new THREE.Vector3(-3.76, 1.08, 2.46),
+        pos: new THREE.Vector3(-3.68, 1.04, 2.49),
         maxDist: 7.2,
         zone: 'bedroom',
       },
@@ -1806,7 +1811,7 @@ export function RoomCanvas({
         action: 'door-toggle',
         title: 'Door',
         hint: 'Open armor lab',
-        pos: new THREE.Vector3(-1.75, 1.32, 3.55),
+        pos: new THREE.Vector3(-1.75, 1.25, 3.56),
         maxDist: 7.2,
         zone: 'bedroom',
       },
@@ -1815,7 +1820,7 @@ export function RoomCanvas({
         action: 'curtain-toggle',
         title: 'Curtains',
         hint: 'Open or close curtains',
-        pos: new THREE.Vector3(-4.04, 1.65, -0.15),
+        pos: new THREE.Vector3(-4.04, 1.55, -2.17),
         maxDist: 7.2,
         zone: 'bedroom',
       },
@@ -1824,7 +1829,7 @@ export function RoomCanvas({
         action: 'desk-lamp',
         title: 'Desk Lamp',
         hint: 'Toggle light',
-        pos: new THREE.Vector3(-0.94, 1.08, -2.81),
+        pos: new THREE.Vector3(-0.88, 1.12, -2.88),
         maxDist: 4.8,
         zone: 'bedroom',
       },
@@ -1833,7 +1838,7 @@ export function RoomCanvas({
         action: 'night-lamp',
         title: 'Bedside Lamp',
         hint: 'Toggle light',
-        pos: new THREE.Vector3(3.72, 0.94, -0.08),
+        pos: new THREE.Vector3(3.8, 0.88, -0.08),
         maxDist: 6.2,
         zone: 'bedroom',
       },
@@ -2499,9 +2504,9 @@ export function RoomCanvas({
       }
 
       // 5. Lab Hologram, 6 Walking Combat Mech Robots & 12 Drones
-      // Prepare dome & combat entities as soon as player leaves the bedroom (behind the closed blast door)
-      // so opening the training door never toggles dozens of meshes and lights in a single frame.
-      const showCombatEntities = playerPos.z >= 3.2;
+      // Only show/update dome combat entities once the blast door opens or player nears the arena
+      // so opening the bedroom door never stalls rendering 6 high-poly skinned meshes behind a closed gate.
+      const showCombatEntities = s.trainingDoorOpen || playerPos.z >= BLAST_DOOR_Z - 1.2;
       if (playerPos.z >= 3.2 || s.doorOpen) {
         sceneRefs.lab.holoRings.forEach((ring, idx) => {
           ring.rotation.y += dt * (idx === 1 ? -0.9 : 0.65);
@@ -2682,28 +2687,36 @@ export function RoomCanvas({
       }
 
       // 7. Ambient Room Animations & Zone-Based Shadow/Diorama Culling
-      const inDeepArena = playerPos.z > 24.0;
+      // Add hysteresis around the doorway so stepping across z=3.6 never thrashes visibility/shadow maps.
+      const showVillage = lastShowVillage === null
+        ? playerPos.z <= 4.2
+        : lastShowVillage
+          ? playerPos.z <= 4.6
+          : playerPos.z < 3.8;
+      if (lastShowVillage !== showVillage) {
+        lastShowVillage = showVillage;
+        sceneRefs.villageGroup.visible = showVillage;
+      }
       // NEVER toggle sunLight.castShadow at runtime (that changes NUM_DIR_LIGHT_SHADOWS and recompiles every PBR shader!).
-      // Instead freeze shadow-map redraws inside the dome for zero recompiles AND zero shadow-pass cost.
+      // Instead freeze shadow-map redraws outside the bedroom for zero recompiles AND zero shadow-pass cost.
       if (!isSoftwareGl) {
-        const wantShadowUpdate = !inDeepArena;
+        const wantShadowUpdate = showVillage;
         if (renderer.shadowMap.autoUpdate !== wantShadowUpdate) {
           renderer.shadowMap.autoUpdate = wantShadowUpdate;
         }
       }
-      sceneRefs.villageGroup.visible = playerPos.z <= 3.6;
-      // Hide training dome exterior while inside the bedroom so only the Japanese mountain village is visible through the window.
+      // Keep domeGroup hidden behind the closed blast door so the Armor Lab stays fast.
       // Keep lab.group.visible = true (all lights live on lab.group) so toggling domeGroup never triggers shader recompilation!
-      const showDome = playerPos.z >= 3.2;
+      const showDome = showCombatEntities;
       if (lastShowDome !== showDome) {
         lastShowDome = showDome;
         sceneRefs.lab.domeGroup.visible = showDome;
         sceneRefs.lab.setDomeLightsActive(showDome);
       }
       sceneRefs.updateCurtains(dt, s.curtainsClosed);
-      sceneRefs.updateVillage(dt, elapsed, playerPos.z >= 3.2);
+      sceneRefs.updateVillage(dt, elapsed, !showVillage);
 
-      if (!inDeepArena) {
+      if (showVillage) {
         sceneRefs.ceilingFan.rotation.y += dt * 1.15;
         if (s.pcOn) {
           sceneRefs.pcFans.forEach((f, idx) => {
@@ -2769,6 +2782,21 @@ export function RoomCanvas({
             const a = CALLOUT_ANCHORS[i];
             if (a.zone === 'bedroom' && currentZone !== 'bedroom') continue;
             if (a.zone === 'lab' && currentZone !== 'lab') continue;
+            if (a.id === 'door') {
+              sceneRefs.doorPanel.getWorldPosition(a.pos);
+              a.pos.y = 1.25;
+            } else if (a.id === 'curtain') {
+              if (s.curtainsClosed) {
+                a.pos.set(-4.04, 1.55, -0.15);
+              } else {
+                const distL = Math.abs(playerPos.z - sceneRefs.leftCurtain.position.z);
+                const distR = Math.abs(playerPos.z - sceneRefs.rightCurtain.position.z);
+                const targetCurtainZ = distR < distL
+                  ? sceneRefs.rightCurtain.position.z + 0.16
+                  : sceneRefs.leftCurtain.position.z - 0.16;
+                a.pos.set(-4.04, 1.55, targetCurtainZ);
+              }
+            }
             const dist = playerPos.distanceTo(a.pos);
             if (dist > a.maxDist) continue;
             _calloutTmp.copy(a.pos).project(camera);
