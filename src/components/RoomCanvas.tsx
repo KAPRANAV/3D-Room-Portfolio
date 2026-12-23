@@ -2,6 +2,11 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
+  detectGraphicsQuality,
+  getQualityProfile,
+  type GraphicsQuality,
+} from '../scene/graphicsQuality';
+import {
   buildBedroomScene,
   DOOR_MAX_X,
   DOOR_MIN_X,
@@ -98,6 +103,7 @@ interface RoomCanvasProps {
   onSuitUpComplete: (suitId: string) => void;
   onReady?: () => void;
   onLoadProgress?: (pct: number) => void;
+  quality?: GraphicsQuality;
 }
 
 interface ShockRing {
@@ -370,6 +376,7 @@ export function RoomCanvas({
   onSuitUpComplete,
   onReady,
   onLoadProgress,
+  quality,
 }: RoomCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const refsRef = useRef<BedroomSceneRefs | null>(null);
@@ -538,7 +545,9 @@ export function RoomCanvas({
     camera.rotation.order = 'YXZ';
     scene.add(camera);
 
-    const maxPixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.25);
+    const qualityTier = quality ?? detectGraphicsQuality(isSoftwareGl);
+    const qualityProfile = getQualityProfile(qualityTier, window.devicePixelRatio || 1);
+    const maxPixelRatio = qualityProfile.maxPixelRatio;
     let currentPixelRatio = maxPixelRatio;
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
@@ -548,13 +557,18 @@ export function RoomCanvas({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.setPixelRatio(currentPixelRatio);
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = qualityProfile.shadowsEnabled;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setSize(width, height);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     container.appendChild(renderer.domElement);
+
+    // Direct sharp rendering with native ACES Filmic tone mapping (no hazy bloom passes!)
+    const renderFrame = () => {
+      renderer.render(scene, camera);
+    };
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -670,7 +684,7 @@ export function RoomCanvas({
       maybeReady();
     };
 
-    const sceneRefs = buildBedroomScene(scene, renderer, isSoftwareGl);
+    const sceneRefs = buildBedroomScene(scene, renderer, isSoftwareGl, qualityProfile);
     refsRef.current = sceneRefs;
 
     const fpHands = buildFirstPersonHands(sceneRefs.lab.texSuite, Math.min(4, renderer.capabilities.getMaxAnisotropy()));
@@ -1666,8 +1680,16 @@ export function RoomCanvas({
       e.preventDefault();
     };
 
+    const onBlur = () => {
+      for (const k in keys) keys[k] = false;
+      isDragging = false;
+      isFiringBeam = false;
+      soundEngine.setBeamSound(false);
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     window.addEventListener('resize', onResize);
     document.addEventListener('pointerlockchange', onPointerLock);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -1790,7 +1812,7 @@ export function RoomCanvas({
       if (s.paused) {
         soundEngine.setBeamSound(false);
         soundEngine.setThrusterSound(false);
-        renderer.render(scene, camera);
+        renderFrame();
         if (isSoftwareGl) afterDraw(tick);
         else frameId = requestAnimationFrame(tick);
         return;
@@ -1800,7 +1822,7 @@ export function RoomCanvas({
       if (suitUpStage.isActive()) {
         fpHands.root.visible = false;
         suitUpStage.update(dt, camera);
-        renderer.render(scene, camera);
+        renderFrame();
         frameId = requestAnimationFrame(tick);
         return;
       }
@@ -2536,7 +2558,7 @@ export function RoomCanvas({
           renderer.shadowMap.autoUpdate = wantShadowUpdate;
         }
       }
-      sceneRefs.villageGroup.visible = !inDeepArena;
+      sceneRefs.villageGroup.visible = playerPos.z <= 3.6;
       // Hide training dome exterior while inside the bedroom so only the Japanese mountain village is visible through the window.
       // Keep lab.group.visible = true (all lights live on lab.group) so toggling domeGroup never triggers shader recompilation!
       const showDome = playerPos.z >= 3.2 && (playerPos.z >= 10.5 || s.trainingDoorOpen);
@@ -2650,7 +2672,7 @@ export function RoomCanvas({
         }
       }
 
-      renderer.render(scene, camera);
+      renderFrame();
 
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
@@ -2668,6 +2690,7 @@ export function RoomCanvas({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('pointerlockchange', onPointerLock);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);

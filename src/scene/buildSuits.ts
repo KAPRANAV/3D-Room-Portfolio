@@ -490,25 +490,29 @@ export function buildArmoredSuit(
   const sSet = texSuite.createPanelSet(spec.secondary, maxAniso);
 
   const primaryMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: pSet.map,
       bumpMap: pSet.bumpMap,
       bumpScale: 0.015,
       roughnessMap: pSet.roughnessMap,
-      roughness: Math.max(0.14, spec.roughness - 0.04),
+      roughness: Math.max(0.16, spec.roughness - 0.02),
       metalness: spec.metalness,
-      envMapIntensity: 1.25,
+      clearcoat: spec.clearcoat * 0.85,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.2,
     })
   );
   const secondaryMat = track(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: sSet.map,
       bumpMap: sSet.bumpMap,
       bumpScale: 0.012,
       roughnessMap: sSet.roughnessMap,
-      roughness: Math.max(0.11, spec.roughness - 0.06),
-      metalness: Math.min(0.99, spec.metalness + 0.03),
-      envMapIntensity: 1.3,
+      roughness: Math.max(0.14, spec.roughness - 0.04),
+      metalness: Math.min(0.98, spec.metalness + 0.02),
+      clearcoat: spec.clearcoat * 0.88,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 1.25,
     })
   );
   const darkCarbonMat = track(

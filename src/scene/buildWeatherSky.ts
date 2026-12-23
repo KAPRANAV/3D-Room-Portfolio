@@ -2,6 +2,14 @@ import * as THREE from 'three';
 
 export type WeatherKind = 'clear' | 'rain' | 'thunder' | 'sakura';
 
+/** Smoothly interpolated outdoor climate state shared strictly with the Japanese village. */
+export const villageWeatherState = {
+  rainIntensity: 0,
+  nightBlend: 0,
+  windStrength: 0.9,
+  storminess: 0,
+};
+
 export interface WeatherSkyRefs {
   group: THREE.Group;
   update: (
@@ -283,6 +291,8 @@ export function buildWeatherSky(): WeatherSkyRefs {
     const wLocal = (elapsed % WEATHER_DURATION) / WEATHER_DURATION;
     const wFade = Math.min(1, wLocal * 6) * Math.min(1, (1 - wLocal) * 6);
     const stormy = weather === 'rain' ? 0.52 * wFade : weather === 'thunder' ? 0.86 * wFade : 0;
+    const rainTarget = weather === 'rain' ? 0.55 * wFade : weather === 'thunder' ? 1.0 * wFade : 0;
+    const windTarget = weather === 'thunder' ? 1.55 : weather === 'rain' ? 1.25 : weather === 'sakura' ? 1.1 : 0.85;
 
     let sunY = 5.5;
     let sunInt = 2.6;
@@ -340,11 +350,18 @@ export function buildWeatherSky(): WeatherSkyRefs {
     skyUniforms.uStorm.value = stormy;
     skyUniforms.uNight.value = nightBlend;
 
+    // Smoothly interpolate shared village weather parameters (no abrupt pops)
+    const smoothDt = Math.min(0.05, dt);
+    villageWeatherState.rainIntensity = THREE.MathUtils.damp(villageWeatherState.rainIntensity, rainTarget, 1.8, smoothDt);
+    villageWeatherState.nightBlend = THREE.MathUtils.damp(villageWeatherState.nightBlend, nightBlend, 1.4, smoothDt);
+    villageWeatherState.windStrength = THREE.MathUtils.damp(villageWeatherState.windStrength, windTarget, 1.5, smoothDt);
+    villageWeatherState.storminess = THREE.MathUtils.damp(villageWeatherState.storminess, stormy, 1.6, smoothDt);
+
     tmpFog.copy(tmpHor).lerp(tmpMid, 0.35);
     scene.background = tmpFog;
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.copy(tmpFog);
-      scene.fog.density = 0.006 + stormy * 0.0065;
+      scene.fog.density = 0.0008 + stormy * 0.0018;
     }
 
     const indoorDim = allLightsOff ? 0.35 : partialDim ? 0.75 : 1.0;
@@ -354,8 +371,8 @@ export function buildWeatherSky(): WeatherSkyRefs {
     hemiLight.color.copy(tmpMid);
     hemiLight.groundColor.setHex(nightBlend > 0.5 ? 0x161924 : 0x4f4134);
     hemiLight.intensity = (nightBlend > 0.5 ? 0.32 : 0.8) * indoorDim;
-    rimLight.intensity = (nightBlend > 0.5 ? 0.22 : 0.48) * indoorDim;
-    moteMat.opacity = allLightsOff ? 0.08 : nightBlend > 0.5 ? 0.16 : 0.36;
+    rimLight.intensity = 0;
+    moteMat.opacity = allLightsOff ? 0.04 : nightBlend > 0.5 ? 0.08 : 0.18;
 
     // Rain & Thunderstorm
     const rainActive = weather === 'rain' || weather === 'thunder';

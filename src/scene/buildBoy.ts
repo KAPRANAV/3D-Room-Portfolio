@@ -441,6 +441,40 @@ export function buildSuitUpStage(
 
   let partSlots: PartSlot[] = [];
 
+  // Pre-allocated suit-up animation offset vectors & rotations (zero per-frame GC!)
+  const OFFSET_VECS = [
+    new THREE.Vector3(-0.7, -0.35, 0.55),
+    new THREE.Vector3(0.7, -0.35, 0.55),
+    new THREE.Vector3(-0.65, 0.1, 0.7),
+    new THREE.Vector3(0.65, 0.1, 0.7),
+    new THREE.Vector3(-0.6, 0.2, -0.5),
+    new THREE.Vector3(0.6, 0.2, -0.5),
+    new THREE.Vector3(0, -0.4, 0.8),
+    new THREE.Vector3(0, 0.3, -0.8),
+    new THREE.Vector3(0, 0.35, 1.05),
+    new THREE.Vector3(-0.85, 0.35, 0.25),
+    new THREE.Vector3(0.85, 0.35, 0.25),
+    new THREE.Vector3(-0.7, -0.25, 0.75),
+    new THREE.Vector3(0.7, -0.25, 0.75),
+    new THREE.Vector3(0, 0.72, -0.22),
+  ];
+  const OFFSET_ROTS = [
+    new THREE.Euler(0.25, 0.2, 0.15),
+    new THREE.Euler(0.25, -0.2, -0.15),
+    new THREE.Euler(-0.2, 0.3, 0.15),
+    new THREE.Euler(-0.2, -0.3, -0.15),
+    new THREE.Euler(0.15, -0.25, 0.2),
+    new THREE.Euler(0.15, 0.25, -0.2),
+    new THREE.Euler(0.3, 0, 0),
+    new THREE.Euler(0.15, 0, 0),
+    new THREE.Euler(-0.2, 0, 0),
+    new THREE.Euler(0, 0, 0.35),
+    new THREE.Euler(0, 0, -0.35),
+    new THREE.Euler(0.35, 0.2, 0.15),
+    new THREE.Euler(0.35, -0.2, -0.15),
+    new THREE.Euler(-0.15, 0, 0),
+  ];
+
   const cleanupArmor = () => {
     partSlots.forEach((s) => s.part.parent?.remove(s.part));
     partSlots = [];
@@ -784,8 +818,8 @@ export function buildSuitUpStage(
 
       // Boots
       const pBoots = segP(0.85, 0.55);
-      animateSlot(partSlots[0], pBoots, new THREE.Vector3(-0.7, -0.35, 0.55), new THREE.Euler(0.25, 0.2, 0.15));
-      animateSlot(partSlots[1], pBoots, new THREE.Vector3(0.7, -0.35, 0.55), new THREE.Euler(0.25, -0.2, -0.15));
+      animateSlot(partSlots[0], pBoots, OFFSET_VECS[0], OFFSET_ROTS[0]);
+      animateSlot(partSlots[1], pBoots, OFFSET_VECS[1], OFFSET_ROTS[1]);
       if (pBoots >= 1 && lockedStages < 1) {
         lockedStages = 1;
         soundEngine.playSwitchClick();
@@ -793,8 +827,8 @@ export function buildSuitUpStage(
 
       // Shins
       const pShins = segP(1.2, 0.55);
-      animateSlot(partSlots[2], pShins, new THREE.Vector3(-0.65, 0.1, 0.7), new THREE.Euler(-0.2, 0.3, 0.15));
-      animateSlot(partSlots[3], pShins, new THREE.Vector3(0.65, 0.1, 0.7), new THREE.Euler(-0.2, -0.3, -0.15));
+      animateSlot(partSlots[2], pShins, OFFSET_VECS[2], OFFSET_ROTS[2]);
+      animateSlot(partSlots[3], pShins, OFFSET_VECS[3], OFFSET_ROTS[3]);
       if (pShins >= 1 && lockedStages < 2) {
         lockedStages = 2;
         soundEngine.playSwitchClick();
@@ -802,9 +836,9 @@ export function buildSuitUpStage(
 
       // Thighs & Pelvis
       const pThighs = segP(1.55, 0.55);
-      animateSlot(partSlots[4], pThighs, new THREE.Vector3(-0.6, 0.2, -0.5), new THREE.Euler(0.15, -0.25, 0.2));
-      animateSlot(partSlots[5], pThighs, new THREE.Vector3(0.6, 0.2, -0.5), new THREE.Euler(0.15, 0.25, -0.2));
-      animateSlot(partSlots[6], pThighs, new THREE.Vector3(0, -0.4, 0.8), new THREE.Euler(0.3, 0, 0));
+      animateSlot(partSlots[4], pThighs, OFFSET_VECS[4], OFFSET_ROTS[4]);
+      animateSlot(partSlots[5], pThighs, OFFSET_VECS[5], OFFSET_ROTS[5]);
+      animateSlot(partSlots[6], pThighs, OFFSET_VECS[6], OFFSET_ROTS[6]);
       if (pThighs >= 1 && lockedStages < 3) {
         lockedStages = 3;
         soundEngine.playSwitchClick();
@@ -812,8 +846,8 @@ export function buildSuitUpStage(
 
       // Undersuit + Torso + Arc Reactor
       const pTorso = segP(1.92, 0.58);
-      animateSlot(partSlots[7], pTorso, new THREE.Vector3(0, 0.3, -0.8), new THREE.Euler(0.15, 0, 0));
-      animateSlot(partSlots[8], pTorso, new THREE.Vector3(0, 0.35, 1.05), new THREE.Euler(-0.2, 0, 0));
+      animateSlot(partSlots[7], pTorso, OFFSET_VECS[7], OFFSET_ROTS[7]);
+      animateSlot(partSlots[8], pTorso, OFFSET_VECS[8], OFFSET_ROTS[8]);
       activeArmor.reactorMat.emissiveIntensity = pTorso >= 1 ? 4.8 : 1.5;
       if (pTorso >= 1 && lockedStages < 4) {
         lockedStages = 4;
@@ -822,10 +856,10 @@ export function buildSuitUpStage(
 
       // Shoulders & Gauntlets (covering hands completely!)
       const pArms = segP(2.32, 0.58);
-      animateSlot(partSlots[9], pArms, new THREE.Vector3(-0.85, 0.35, 0.25), new THREE.Euler(0, 0, 0.35));
-      animateSlot(partSlots[10], pArms, new THREE.Vector3(0.85, 0.35, 0.25), new THREE.Euler(0, 0, -0.35));
-      animateSlot(partSlots[11], segP(2.45, 0.55), new THREE.Vector3(-0.7, -0.25, 0.75), new THREE.Euler(0.35, 0.2, 0.15));
-      animateSlot(partSlots[12], segP(2.45, 0.55), new THREE.Vector3(0.7, -0.25, 0.75), new THREE.Euler(0.35, -0.2, -0.15));
+      animateSlot(partSlots[9], pArms, OFFSET_VECS[9], OFFSET_ROTS[9]);
+      animateSlot(partSlots[10], pArms, OFFSET_VECS[10], OFFSET_ROTS[10]);
+      animateSlot(partSlots[11], segP(2.45, 0.55), OFFSET_VECS[11], OFFSET_ROTS[11]);
+      animateSlot(partSlots[12], segP(2.45, 0.55), OFFSET_VECS[12], OFFSET_ROTS[12]);
       if (pArms >= 1 && lockedStages < 5) {
         lockedStages = 5;
         soundEngine.playSwitchClick();
@@ -833,7 +867,7 @@ export function buildSuitUpStage(
 
       // Helmet
       const pHelmet = segP(2.8, 0.45);
-      animateSlot(partSlots[13], pHelmet, new THREE.Vector3(0, 0.72, -0.22), new THREE.Euler(-0.15, 0, 0));
+      animateSlot(partSlots[13], pHelmet, OFFSET_VECS[13], OFFSET_ROTS[13]);
       if (pHelmet >= 1 && lockedStages < 6) {
         lockedStages = 6;
         soundEngine.playSwitchClick();
