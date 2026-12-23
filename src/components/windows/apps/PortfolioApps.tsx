@@ -216,7 +216,10 @@ export function ProjectsApp() {
   const [filter, setFilter] = useState<'All' | ProjectItem['category']>('All');
   const [selected, setSelected] = useState<ProjectItem | null>(null);
 
-  const categories: ('All' | ProjectItem['category'])[] = ['All', 'Web & 3D', 'Full-Stack', 'Systems', 'Tools'];
+  const categories: ('All' | ProjectItem['category'])[] = [
+    'All',
+    ...Array.from(new Set(PORTFOLIO_PROJECTS.map((p) => p.category))),
+  ];
   const visible = filter === 'All' ? PORTFOLIO_PROJECTS : PORTFOLIO_PROJECTS.filter((p) => p.category === filter);
 
   if (selected) {
@@ -284,7 +287,7 @@ export function ProjectsApp() {
             <a
               href={selected.liveUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="win-btn px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1 no-underline"
             >
               <ExternalLink size={12} /> Live Demo
@@ -292,7 +295,7 @@ export function ProjectsApp() {
             <a
               href={selected.repoUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="win-btn px-3 py-1 text-[11px] inline-flex items-center gap-1 no-underline"
             >
               Source Repository
@@ -367,7 +370,7 @@ export function SkillsApp() {
       <div>
         <h2 className="text-[16px] font-bold">Technical Skills & Tooling</h2>
         <p className="text-[11.5px] mt-0.5" style={{ color: 'var(--win-text-muted)' }}>
-          Core technologies practiced across production systems, WebGL graphics, and full-stack product craft.
+          Core technologies and tools used across full-stack MERN apps, Python RAG systems, and internships.
         </p>
       </div>
 
@@ -419,7 +422,7 @@ export function ExperienceApp() {
     <div className="flex-1 win-bevel-in p-4 overflow-y-auto win-scrollbar" style={{ background: 'var(--win-surface)', color: 'var(--win-text)' }}>
       <h2 className="text-[16px] font-bold mb-1">Path So Far</h2>
       <p className="text-[11.5px] mb-4" style={{ color: 'var(--win-text-muted)' }}>
-        Career timeline from university graphics research to leading collaborative 3D and full-stack products.
+        Hands-on internships and training in MERN stack and frontend web development.
       </p>
 
       <div className="space-y-4">
@@ -486,7 +489,7 @@ export function ContactApp() {
     <div className="flex-1 win-bevel-in p-4 overflow-y-auto win-scrollbar" style={{ background: 'var(--win-surface)', color: 'var(--win-text)' }}>
       <h2 className="text-[16px] font-bold mb-1">Get in Touch</h2>
       <p className="text-[11.5px] mb-4" style={{ color: 'var(--win-text-muted)' }}>
-        Reach out for engineering roles, freelance 3D/WebGL work, or just to talk retro computers.
+        Open to full-stack and software developer roles, collaborations, or a quick chat about web & AI projects.
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
@@ -506,6 +509,8 @@ export function ContactApp() {
             <button
               type="button"
               onClick={() => handleCopy(item.label, item.value)}
+              aria-label={copied === item.label ? `${item.label} copied` : `Copy ${item.label}`}
+              title={copied === item.label ? 'Copied' : `Copy ${item.label}`}
               className="win-btn px-1.5 py-1 text-[10px] shrink-0 inline-flex items-center gap-1"
             >
               {copied === item.label ? <Check size={11} /> : <Copy size={11} />}
@@ -537,8 +542,9 @@ export function ContactApp() {
         <form onSubmit={handleSubmit} className="space-y-2.5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[11px] font-semibold mb-1">Your Name</label>
+              <label htmlFor="contact-name" className="block text-[11px] font-semibold mb-1">Your Name</label>
               <input
+                id="contact-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -548,8 +554,9 @@ export function ContactApp() {
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold mb-1">Your Email</label>
+              <label htmlFor="contact-email" className="block text-[11px] font-semibold mb-1">Your Email</label>
               <input
+                id="contact-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -561,8 +568,9 @@ export function ContactApp() {
             </div>
           </div>
           <div>
-            <label className="block text-[11px] font-semibold mb-1">Message</label>
+            <label htmlFor="contact-message" className="block text-[11px] font-semibold mb-1">Message</label>
             <textarea
+              id="contact-message"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               required

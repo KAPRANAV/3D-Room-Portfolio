@@ -415,7 +415,7 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
                 <a
                   href={wikiArticle.url}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="text-[11px] text-[#000080] underline inline-flex items-center gap-1"
                 >
                   Open on Wikipedia <ExternalLink size={11} />
@@ -451,7 +451,7 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
               <a
                 href={`https://duckduckgo.com/?q=${encodeURIComponent(q)}`}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="text-[#000080] underline inline-flex items-center gap-1"
               >
                 DuckDuckGo <ExternalLink size={10} />
@@ -459,7 +459,7 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
               <a
                 href={`https://www.google.com/search?q=${encodeURIComponent(q)}`}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="text-[#000080] underline inline-flex items-center gap-1"
               >
                 Google <ExternalLink size={10} />
@@ -699,7 +699,7 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
           <a
             href={currentUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             title="Open in new tab"
             className="win-btn px-2 py-0.5 text-[11px] inline-flex items-center gap-1 no-underline shrink-0"
           >
@@ -751,7 +751,7 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
                 <a
                   href={currentUrl}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="win-btn px-3.5 py-1.5 text-[11.5px] font-semibold inline-flex items-center gap-1.5 no-underline"
                 >
                   Open in new tab <ExternalLink size={12} />
@@ -781,7 +781,7 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
               <a
                 href={currentUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="win-btn px-2 py-0.5 text-[10.5px] font-semibold inline-flex items-center gap-1 no-underline shrink-0"
               >
                 Open in new tab <ExternalLink size={10} />

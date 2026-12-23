@@ -254,3 +254,11 @@ body,
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
   transform: rotate(2.5deg);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-crt-on,
+  .animate-fade-in,
+  .animate-game-toast {
+    animation: none !important;
+  }
+}

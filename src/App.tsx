@@ -908,6 +908,9 @@ export default function App() {
           {/* Room Music Player Drawer (Choose local songs from system or play ambient vinyl) */}
           {musicOpen && (
             <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Room Music Player"
               className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[340px] max-w-[92vw] rounded-xl p-4 text-[#f5f2eb] shadow-2xl space-y-3"
               style={{ background: 'rgba(22, 19, 16, 0.94)', border: '1px solid rgba(255,255,255,0.16)' }}
             >
@@ -918,6 +921,7 @@ export default function App() {
                 </div>
                 <button
                   type="button"
+                  aria-label="Close music player"
                   onClick={() => setMusicOpen(false)}
                   className="p-1 text-[#b8b0a3] hover:text-white cursor-pointer"
                 >
@@ -938,19 +942,20 @@ export default function App() {
                   <div className="text-[12px] font-medium truncate">{activeAudioTrack.name}</div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <button type="button" onClick={() => skipRoomTrack(-1)} className="p-1.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer">
+                      <button type="button" aria-label="Previous track" onClick={() => skipRoomTrack(-1)} className="p-1.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer">
                         <SkipBack size={13} />
                       </button>
                       <button type="button" onClick={toggleLocalRoomPlay} className="p-1.5 px-3 rounded bg-white/20 hover:bg-white/30 cursor-pointer inline-flex items-center gap-1 text-[11.5px] font-medium">
                         {localPlaying ? <Pause size={13} /> : <Play size={13} />}
                         <span>{localPlaying ? 'Pause' : 'Play'}</span>
                       </button>
-                      <button type="button" onClick={() => skipRoomTrack(1)} className="p-1.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer">
+                      <button type="button" aria-label="Next track" onClick={() => skipRoomTrack(1)} className="p-1.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer">
                         <SkipForward size={13} />
                       </button>
                     </div>
                     <input
                       type="range"
+                      aria-label="Music volume"
                       min={0}
                       max={1}
                       step={0.05}
