@@ -22,7 +22,7 @@ import type { MediaTrack } from './components/windows/apps/MediaPlayerApp';
 import type { InteractiveAction } from './scene/buildBedroom';
 import { ARMOR_SUITS } from './scene/buildSuits';
 import type { LightingMood } from './scene/textures';
-import type { OsThemeId, WallpaperId } from './data/portfolio';
+import { OS_THEMES, WALLPAPERS, type OsThemeId, type WallpaperId } from './data/portfolio';
 import { soundEngine } from './audio/soundEngine';
 
 const WALLPAPER_KEY = 'pranav_room_wallpaper_v1';
@@ -32,9 +32,9 @@ export default function App() {
   const [isSeated, setIsSeated] = useState(false);
   const [pcOn, setPcOn] = useState(true);
   const mood: LightingMood = 'sunset';
-  const [roomLightOn, setRoomLightOn] = useState(true);
+  const [roomLightOn, setRoomLightOn] = useState(false);
   const [deskLampOn, setDeskLampOn] = useState(true);
-  const [nightLampOn, setNightLampOn] = useState(true);
+  const [nightLampOn, setNightLampOn] = useState(false);
   const [curtainsClosed, setCurtainsClosed] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [loadProgress, setLoadProgress] = useState(8);
@@ -42,7 +42,6 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [hoverTarget, setHoverTarget] = useState<HoverTarget | null>(null);
   const [callouts, setCallouts] = useState<ProximityCallout[]>([]);
-  const [pointerLocked, setPointerLocked] = useState(false);
 
   // Sci-Fi Armor Lab, Openable Doors, Flight & Special Powers State
   const [doorOpen, setDoorOpen] = useState(false);
@@ -60,15 +59,7 @@ export default function App() {
   const prevZoneRef = useRef<PlayerZone>('bedroom');
   const welcomeShownRef = useRef(false);
   const [equippedSuitId, setEquippedSuitId] = useState<string | null>(null);
-  const [suitUpSuitId, setSuitUpSuitId] = useState<string | null>(null);
-  const [skipSuitUpSignal, setSkipSuitUpSignal] = useState(0);
   const [playerZone, setPlayerZone] = useState<PlayerZone>('bedroom');
-  const [resetDronesSignal, setResetDronesSignal] = useState(0);
-  const [specialSignal, setSpecialSignal] = useState(0);
-  const [techniqueSignal, setTechniqueSignal] = useState(0);
-  const [overdriveSignal, setOverdriveSignal] = useState(0);
-  const [flightSignal, setFlightSignal] = useState(0);
-  const [teleportTarget, setTeleportTarget] = useState<{ zone: PlayerZone; seq: number } | null>(null);
   const [telemetry, setTelemetry] = useState<SuitTelemetry>({
     score: 0,
     hits: 0,
@@ -92,7 +83,6 @@ export default function App() {
     boostNotice: null,
   });
   const equippedSuit = equippedSuitId ? ARMOR_SUITS.find((s) => s.id === equippedSuitId) ?? null : null;
-  const anyLightOn = roomLightOn || deskLampOn || nightLampOn;
 
   // Room Vinyl Music Player & shared PC media tracks
   const [musicOpen, setMusicOpen] = useState(false);
@@ -106,8 +96,8 @@ export default function App() {
 
   const [wallpaper, setWallpaper] = useState<WallpaperId>(() => {
     try {
-      const saved = localStorage.getItem(WALLPAPER_KEY) as WallpaperId | null;
-      if (saved) return saved;
+      const saved = localStorage.getItem(WALLPAPER_KEY);
+      if (saved && WALLPAPERS.some((w) => w.id === saved)) return saved as WallpaperId;
     } catch {
       // ignore
     }
@@ -116,8 +106,8 @@ export default function App() {
 
   const [themeId, setThemeId] = useState<OsThemeId>(() => {
     try {
-      const saved = localStorage.getItem(THEME_KEY) as OsThemeId | null;
-      if (saved) return saved;
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved && OS_THEMES.some((t) => t.id === saved)) return saved as OsThemeId;
     } catch {
       // ignore
     }
@@ -413,8 +403,16 @@ export default function App() {
               soundEngine.playSuitRemove();
               setEquippedSuitId(null);
             } else {
-              setEquippedSuitId(null);
-              setSuitUpSuitId(id);
+              soundEngine.playSuitEquip();
+              setEquippedSuitId(id);
+              const spec = ARMOR_SUITS.find((s) => s.id === id);
+              if (spec) {
+                pushGameNotice(
+                  `${spec.mark} · ${spec.name}`,
+                  'Press F to fly, left click to fire, and Q / X / V for powers. Press U to remove.',
+                  5200
+                );
+              }
             }
           }
           break;
@@ -422,33 +420,6 @@ export default function App() {
     },
     [handleSitDown, equippedSuitId, labNoteSeen, pushGameNotice]
   );
-
-  const handleSuitUpComplete = useCallback(
-    (suitId: string) => {
-      setHoverTarget(null);
-      setSuitUpSuitId(null);
-      setEquippedSuitId(suitId);
-      const spec = ARMOR_SUITS.find((s) => s.id === suitId);
-      if (spec) {
-        pushGameNotice(
-          `${spec.mark} · ${spec.name}`,
-          'Press F to fly, left click to fire, and Q / X / V for powers. Press U to remove.',
-          5200
-        );
-      }
-    },
-    [pushGameNotice]
-  );
-
-  const handleTeleport = useCallback((zone: PlayerZone) => {
-    soundEngine.unlock();
-    soundEngine.playSwitchClick();
-    setHoverTarget(null);
-    if (zone !== 'bedroom') setDoorOpen(true);
-    if (zone === 'arena') setTrainingDoorOpen(true);
-    setMusicOpen(false);
-    setTeleportTarget((prev) => ({ zone, seq: (prev?.seq ?? 0) + 1 }));
-  }, []);
 
   const vinylActive = vinylSynthOn || localPlaying;
 
@@ -494,52 +465,44 @@ export default function App() {
         doorOpen={doorOpen}
         trainingDoorOpen={trainingDoorOpen}
         equippedSuitId={equippedSuitId}
-        suitUpSuitId={suitUpSuitId}
-        skipSuitUpSignal={skipSuitUpSignal}
-        resetDronesSignal={resetDronesSignal}
-        specialSignal={specialSignal}
-        techniqueSignal={techniqueSignal}
-        overdriveSignal={overdriveSignal}
-        flightSignal={flightSignal}
-        teleportTarget={teleportTarget}
+        resetDronesSignal={0}
+        specialSignal={0}
+        techniqueSignal={0}
+        overdriveSignal={0}
+        flightSignal={0}
+        teleportTarget={null}
         onAction={handleAction}
         onHoverChange={setHoverTarget}
-        onPointerLockChange={setPointerLocked}
         onZoneChange={setPlayerZone}
         onTelemetryChange={setTelemetry}
         onCalloutsChange={setCallouts}
-        onSuitUpComplete={handleSuitUpComplete}
         onReady={() => setSceneReady(true)}
         onLoadProgress={setLoadProgress}
       />
 
       {!loaderDone && (
         <div
-          className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0f0e0c] text-[#f5f2eb] transition-opacity duration-700 ${
+          className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#100f0d] text-[#f5f1ea] transition-opacity duration-700 ${
             sceneReady ? 'opacity-0 pointer-events-none' : 'opacity-100'
           }`}
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 50% 46%, rgba(233, 196, 140, 0.08) 0%, rgba(15, 14, 12, 0.98) 58%)',
-          }}
         >
-          <div className="w-72 sm:w-80 space-y-5 text-center px-4">
-            <div className="space-y-1.5">
-              <div className="text-[36px] sm:text-[44px] font-bold tracking-tight leading-none text-[#faf7f0] drop-shadow-[0_4px_24px_rgba(233,196,140,0.18)]">
+          <div className="w-72 sm:w-80 space-y-6 text-center px-5">
+            <div className="space-y-2">
+              <div className="text-[36px] sm:text-[42px] font-semibold tracking-[-0.03em] leading-none text-[#f7f3ec]">
                 K A Pranav
               </div>
-              <div className="text-[12px] sm:text-[13px] font-mono uppercase tracking-[0.42em] text-[#cbb89d]">
+              <div className="text-[11px] font-mono uppercase tracking-[0.38em] text-[#d9b47a]">
                 Portfolio
               </div>
             </div>
-            <div className="space-y-2">
-              <div className="w-full h-[2px] bg-white/10 overflow-hidden rounded-full">
+            <div className="space-y-2.5">
+              <div className="w-full h-[2px] bg-[#f5f1ea]/12 overflow-hidden">
                 <div
-                  className="h-full bg-[#e9c48c] transition-all duration-300 ease-out shadow-[0_0_12px_rgba(233,196,140,0.55)]"
+                  className="h-full bg-[#d9b47a] transition-all duration-300 ease-out"
                   style={{ width: `${sceneReady ? 100 : loadProgress}%` }}
                 />
               </div>
-              <div className="text-[10.5px] font-mono tracking-widest text-[#7f796e]">
+              <div className="text-[10.5px] font-mono tabular-nums tracking-[0.2em] text-[#9b9488]">
                 {sceneReady ? '100%' : `${loadProgress}%`}
               </div>
             </div>
@@ -547,34 +510,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Suit-Up Cutscene Overlay */}
-      {!isSeated && suitUpSuitId && (
-        <div className="fixed inset-x-0 bottom-8 z-30 flex flex-col items-center gap-2 pointer-events-none">
-          <div
-            className="px-4 py-2 rounded-lg text-center pointer-events-auto flex items-center gap-4"
-            style={{ background: 'rgba(10, 14, 22, 0.86)', border: '1px solid rgba(94, 234, 255, 0.35)' }}
-          >
-            <div className="text-left">
-              <div className="text-[11px] font-mono uppercase tracking-wider text-[#8fe2ff]">
-                Deploying Armor
-              </div>
-              <div className="text-[13px] font-semibold text-white">
-                {ARMOR_SUITS.find((s) => s.id === suitUpSuitId)?.mark} · {ARMOR_SUITS.find((s) => s.id === suitUpSuitId)?.name}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSkipSuitUpSignal((n) => n + 1)}
-              className="px-3 py-1 rounded bg-white/15 hover:bg-white/25 text-[11px] font-mono text-white cursor-pointer"
-            >
-              Skip
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* First-Person Room HUD */}
-      {!isSeated && !suitUpSuitId && (
+      {!isSeated && (
         <>
           {/* Subtle Metallic Suit Visor Corner Brackets (only when wearing a suit) */}
           {equippedSuit && (
@@ -599,34 +536,32 @@ export default function App() {
           )}
 
           <div className="fixed top-4 left-4 z-10 pointer-events-none max-w-[300px]">
-            <div
-              className="px-3.5 py-2 rounded-lg"
-              style={{ background: 'rgba(12, 16, 22, 0.78)', border: '1px solid rgba(255,255,255,0.12)' }}
-            >
-              <div className="text-[14px] font-semibold tracking-tight text-[#f6f3ed] leading-tight">
-                Portfolio
+            <div className="hud-surface px-3.5 py-2 rounded-lg">
+              <div className="flex items-center gap-2 text-[13px] font-semibold tracking-[-0.01em] text-[#f5f1ea] leading-tight">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#d9b47a] shrink-0" aria-hidden="true" />
+                <span>Portfolio</span>
               </div>
               {equippedSuit && (
-                <div className="mt-1.5 space-y-1">
+                <div className="mt-2 pt-2 border-t border-[#f5f1ea]/10 space-y-1.5">
                   {(
                     [
                       ['Q', equippedSuit.abilityName, telemetry.abilityReady, telemetry.abilityCooldownPct, `#${equippedSuit.reactor.toString(16).padStart(6, '0')}`],
-                      ['X', equippedSuit.techniqueName, telemetry.techniqueReady, telemetry.techniqueCooldownPct, '#7ed8ff'],
-                      ['V', telemetry.overdriveActive ? `${equippedSuit.overdriveName} (ON)` : equippedSuit.overdriveName, telemetry.overdriveReady, telemetry.overdriveCooldownPct, '#ffbe5c'],
+                      ['X', equippedSuit.techniqueName, telemetry.techniqueReady, telemetry.techniqueCooldownPct, '#d9b47a'],
+                      ['V', telemetry.overdriveActive ? `${equippedSuit.overdriveName} (ON)` : equippedSuit.overdriveName, telemetry.overdriveReady, telemetry.overdriveCooldownPct, '#e9c48c'],
                     ] as const
                   ).map(([key, name, ready, pct, color]) => (
                     <div key={key} className="flex items-center gap-2">
-                      <span className="w-3.5 text-[9px] font-mono font-bold text-[#e5eef6]">{key}</span>
-                      <div className="w-20 h-1.5 rounded-full bg-white/15 overflow-hidden shrink-0">
+                      <span className="w-3.5 text-[9.5px] font-mono font-semibold text-[#f5f1ea]">{key}</span>
+                      <div className="w-20 h-1 rounded-full bg-[#f5f1ea]/14 overflow-hidden shrink-0">
                         <div
                           className="h-full transition-all duration-100"
                           style={{
                             width: `${Math.round((1 - pct) * 100)}%`,
-                            background: ready || (key === 'V' && telemetry.overdriveActive) ? color : '#7a8796',
+                            background: ready || (key === 'V' && telemetry.overdriveActive) ? color : '#706a60',
                           }}
                         />
                       </div>
-                      <span className="text-[9.5px] font-mono text-[#c5dceb] truncate">{name}</span>
+                      <span className="text-[10px] font-mono text-[#c9c1b5] truncate">{name}</span>
                     </div>
                   ))}
                 </div>
@@ -634,14 +569,14 @@ export default function App() {
             </div>
           </div>
 
-          {/* Right-side irregular white paper control tips note */}
+          {/* Right-side irregular white paper control tips note — anchored top-right so desk stays clear */}
           {showTips && (
-          <div className="fixed right-4 top-1/2 -translate-y-1/2 z-10 pointer-events-none paper-note-wrap">
+          <div className="hidden lg:block fixed right-4 top-4 z-10 pointer-events-none paper-note-wrap">
             <div
               className="paper-tape w-12 h-3.5 rounded-[2px] absolute -top-2 left-1/2 -translate-x-1/2 z-20"
               aria-hidden="true"
             />
-            <div className="paper-note px-4 py-3.5 min-w-[186px] text-[#1f1c17]">
+            <div className="paper-note px-3.5 py-2.5 min-w-[168px] text-[#1f1c17]">
               <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-[#8b7e66]/25">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#6d5f47]">
                   Controls
@@ -689,20 +624,18 @@ export default function App() {
           </div>
           )}
 
-          {/* Quiet toast notification */}
+          {/* Quiet toast notification — sits cleanly below top-left ability panel when suit is active on narrow screens */}
           {showTips && gameNotice && !telemetry.boostNotice && !musicOpen && (
             <div
               key={gameNotice.id}
-              className="animate-game-toast fixed top-4 left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded pointer-events-none max-w-[380px] text-center shadow-lg"
-              style={{
-                background: 'rgba(18, 18, 20, 0.86)',
-                border: '1px solid rgba(255,255,255,0.14)',
-              }}
+              className={`animate-game-toast hud-surface fixed left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-lg pointer-events-none max-w-[340px] text-center ${
+                equippedSuit ? 'top-[126px] lg:top-4' : 'top-4'
+              }`}
             >
-              <div className="text-[12px] font-medium text-[#f5f3ee] leading-snug">
+              <div className="text-[12px] font-semibold tracking-[-0.01em] text-[#f5f1ea] leading-snug">
                 {gameNotice.title}
               </div>
-              <div className="text-[11px] text-[#c7c3ba] mt-0.5 leading-snug">
+              <div className="text-[11px] text-[#beb7ab] mt-0.5 leading-snug">
                 {gameNotice.body}
               </div>
             </div>
@@ -711,10 +644,9 @@ export default function App() {
           {/* Crisp Flight Hoop / Power Notice Banner */}
           {telemetry.boostNotice && (
             <div
-              className="fixed top-16 left-1/2 -translate-x-1/2 z-10 px-4 py-1.5 rounded-md font-mono text-[11.5px] font-semibold tracking-wider text-[#f4fbff] pointer-events-none uppercase"
+              className="hud-surface fixed top-16 left-1/2 -translate-x-1/2 z-10 px-4 py-1.5 rounded-md font-mono text-[11px] font-semibold tracking-[0.16em] text-[#f7f3ec] pointer-events-none uppercase"
               style={{
-                background: 'rgba(10, 16, 26, 0.88)',
-                border: `1px solid ${equippedSuit ? `#${equippedSuit.reactor.toString(16).padStart(6, '0')}` : '#5eeaff'}`,
+                borderColor: equippedSuit ? `#${equippedSuit.reactor.toString(16).padStart(6, '0')}` : '#d9b47a',
               }}
             >
               {telemetry.boostNotice}
@@ -785,17 +717,15 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleAction(c.action)}
-                      className="absolute -translate-y-1/2 px-2 py-1 rounded text-left pointer-events-auto cursor-pointer whitespace-nowrap shadow-md"
+                      className="hud-surface absolute -translate-y-1/2 px-2.5 py-1.5 rounded-md text-left pointer-events-auto cursor-pointer whitespace-nowrap transition-colors duration-150 hover:border-[#d9b47a]/60"
                       style={{
                         left: isRight ? dx : undefined,
                         right: isRight ? undefined : -dx,
                         top: dy,
-                        background: 'rgba(18, 18, 20, 0.86)',
-                        border: '1px solid rgba(255,255,255,0.18)',
                       }}
                     >
-                      <div className="text-[11px] font-medium text-[#f5f2eb] leading-tight">{c.title}</div>
-                      <div className="text-[10px] text-[#c7c2b8] leading-tight">{c.hint}</div>
+                      <div className="text-[11px] font-semibold tracking-[-0.01em] text-[#f5f1ea] leading-tight">{c.title}</div>
+                      <div className="text-[10px] text-[#beb7ab] leading-tight mt-0.5">{c.hint}</div>
                     </button>
                   </div>
                 );
@@ -804,13 +734,7 @@ export default function App() {
           )}
 
           {!musicOpen && (hoverTarget || showTips) && (
-            <div
-              className="fixed bottom-5 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 rounded text-[11.5px] text-[#eae7e0] whitespace-nowrap pointer-events-none"
-              style={{
-                background: 'rgba(18, 18, 20, 0.82)',
-                border: '1px solid rgba(255,255,255,0.14)',
-              }}
-            >
+            <div className="hud-surface fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-10 px-3.5 py-1.5 rounded-md text-[11.5px] font-medium text-[#efeae1] max-w-[calc(100vw-2rem)] text-center md:whitespace-nowrap pointer-events-none">
               {hoverTarget ? (
                 <>Press E or click · {hoverTarget.label}</>
               ) : playerZone === 'bedroom' ? (
@@ -826,20 +750,18 @@ export default function App() {
           {/* Hide / Show tips button */}
           <button
             type="button"
+            aria-pressed={!showTips}
+            aria-label={showTips ? 'Hide interface tips' : 'Show interface tips'}
             onClick={() => setShowTips((v) => !v)}
-            className="fixed bottom-4 right-4 z-30 h-9 px-3 rounded flex items-center gap-2 text-[12px] text-[#eceae4] hover:text-white cursor-pointer shadow-md"
-            style={{
-              background: 'rgba(18, 18, 20, 0.84)',
-              border: '1px solid rgba(255,255,255,0.16)',
-            }}
+            className="hud-surface fixed bottom-4 right-4 z-30 h-9 px-3 rounded-md flex items-center gap-2 text-[12px] font-medium text-[#efeae1] hover:text-white hover:border-[#d9b47a]/45 cursor-pointer transition-colors duration-150"
           >
-            {showTips ? <EyeOff size={15} /> : <Eye size={15} />}
+            {showTips ? <EyeOff size={14} /> : <Eye size={14} />}
             <span>{showTips ? 'Hide tips' : 'Show tips'}</span>
           </button>
 
           {/* Non-blocking Armor Lab Guide Card (doors keep animating smoothly with zero freeze/blur) */}
           {showTips && labNoteOpen && (
-            <div className="fixed bottom-4 left-4 z-20 pointer-events-none max-w-[330px] w-[calc(100vw-2rem)]">
+            <div className="fixed bottom-16 left-4 z-20 pointer-events-none max-w-[320px] w-[calc(100vw-2rem)]">
               {(() => {
                 const notes = [
                   {
@@ -861,31 +783,25 @@ export default function App() {
                 const current = notes[labNoteStep];
                 const isLast = labNoteStep === notes.length - 1;
                 return (
-                  <div
-                    className="pointer-events-auto rounded-md p-3.5 text-[#eceae4] shadow-lg space-y-2"
-                    style={{
-                      background: 'rgba(18, 18, 20, 0.9)',
-                      border: '1px solid rgba(255, 255, 255, 0.14)',
-                    }}
-                  >
-                    <div className="space-y-0.5">
-                      <div className="text-[10.5px] text-[#a9a49a]">
+                  <div className="hud-surface-strong pointer-events-auto rounded-lg p-4 text-[#f0ebe2] space-y-2.5">
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#d9b47a]">
                         {labNoteStep + 1} / {notes.length}
                       </div>
-                      <h3 className="text-[13px] font-medium text-[#f5f3ee]">
+                      <h3 className="text-[13.5px] font-semibold tracking-[-0.01em] text-[#f7f3ec]">
                         {current.title}
                       </h3>
                     </div>
 
-                    <p className="text-[11.5px] leading-relaxed text-[#cac6bd]">
+                    <p className="text-[11.5px] leading-relaxed text-[#c6bfb3]">
                       {current.body}
                     </p>
 
-                    <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-white/10">
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#f5f1ea]/10">
                       <button
                         type="button"
                         onClick={() => setLabNoteOpen(false)}
-                        className="px-2.5 py-1 rounded text-[11px] text-[#d6d3cb] hover:text-white bg-white/10 hover:bg-white/15 cursor-pointer"
+                        className="hud-ghost-btn px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer"
                       >
                         Close
                       </button>
@@ -893,7 +809,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setLabNoteStep((s) => Math.min(notes.length - 1, s + 1))}
-                          className="px-2.5 py-1 rounded text-[11px] font-medium text-[#151517] bg-[#f0ede6] hover:bg-white cursor-pointer"
+                          className="hud-accent-btn px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer"
                         >
                           Next
                         </button>
@@ -907,23 +823,28 @@ export default function App() {
 
           {/* Room Music Player Drawer (Choose local songs from system or play ambient vinyl) */}
           {musicOpen && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Room Music Player"
-              className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[340px] max-w-[92vw] rounded-xl p-4 text-[#f5f2eb] shadow-2xl space-y-3"
-              style={{ background: 'rgba(22, 19, 16, 0.94)', border: '1px solid rgba(255,255,255,0.16)' }}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 font-semibold text-[14px]">
-                  <Disc3 size={17} className="text-[#e9c48c]" />
+            <>
+              <div
+                className="fixed inset-0 z-20 bg-black/35"
+                aria-hidden="true"
+                onClick={() => setMusicOpen(false)}
+              />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Room Music Player"
+                className="hud-surface-strong fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[340px] max-w-[92vw] rounded-xl p-4 text-[#f5f1ea] space-y-3.5"
+              >
+              <div className="flex items-center justify-between pb-2 border-b border-[#f5f1ea]/10">
+                <div className="flex items-center gap-2 font-semibold tracking-[-0.01em] text-[14px]">
+                  <Disc3 size={16} className="text-[#d9b47a]" />
                   <span>Room Music Player</span>
                 </div>
                 <button
                   type="button"
                   aria-label="Close music player"
                   onClick={() => setMusicOpen(false)}
-                  className="p-1 text-[#b8b0a3] hover:text-white cursor-pointer"
+                  className="p-1 rounded-md text-[#b8b0a3] hover:text-white hover:bg-[#f5f1ea]/10 transition-colors cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -932,24 +853,24 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => musicPickerRef.current?.click()}
-                className="w-full py-2 px-3 rounded-lg bg-[#e9c48c] hover:bg-[#f0d1a0] text-[#171411] text-[12px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="hud-accent-btn w-full py-2 px-3 rounded-lg text-[12px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <FolderOpen size={14} /> Select Music From System
               </button>
 
               {activeAudioTrack ? (
-                <div className="rounded-lg p-3 space-y-2.5" style={{ background: 'rgba(255,255,255,0.06)' }}>
-                  <div className="text-[12px] font-medium truncate">{activeAudioTrack.name}</div>
+                <div className="rounded-lg p-3 space-y-2.5 bg-[#f5f1ea]/[0.05] border border-[#f5f1ea]/10">
+                  <div className="text-[12px] font-medium truncate text-[#f5f1ea]">{activeAudioTrack.name}</div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <button type="button" aria-label="Previous track" onClick={() => skipRoomTrack(-1)} className="p-1.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer">
+                      <button type="button" aria-label="Previous track" onClick={() => skipRoomTrack(-1)} className="hud-ghost-btn p-1.5 rounded-md cursor-pointer">
                         <SkipBack size={13} />
                       </button>
-                      <button type="button" onClick={toggleLocalRoomPlay} className="p-1.5 px-3 rounded bg-white/20 hover:bg-white/30 cursor-pointer inline-flex items-center gap-1 text-[11.5px] font-medium">
+                      <button type="button" onClick={toggleLocalRoomPlay} className="hud-ghost-btn p-1.5 px-3 rounded-md cursor-pointer inline-flex items-center gap-1 text-[11.5px] font-medium">
                         {localPlaying ? <Pause size={13} /> : <Play size={13} />}
                         <span>{localPlaying ? 'Pause' : 'Play'}</span>
                       </button>
-                      <button type="button" aria-label="Next track" onClick={() => skipRoomTrack(1)} className="p-1.5 rounded bg-white/10 hover:bg-white/20 cursor-pointer">
+                      <button type="button" aria-label="Next track" onClick={() => skipRoomTrack(1)} className="hud-ghost-btn p-1.5 rounded-md cursor-pointer">
                         <SkipForward size={13} />
                       </button>
                     </div>
@@ -961,18 +882,18 @@ export default function App() {
                       step={0.05}
                       value={musicVolume}
                       onChange={(e) => setMusicVolume(Number(e.target.value))}
-                      className="w-20 accent-[#e9c48c] cursor-pointer"
+                      className="w-20 accent-[#d9b47a] cursor-pointer"
                     />
                   </div>
                   {audioTracks.length > 1 && (
-                    <div className="max-h-24 overflow-y-auto space-y-1 pt-1 border-t border-white/10">
+                    <div className="max-h-24 overflow-y-auto space-y-1 pt-1.5 border-t border-[#f5f1ea]/10">
                       {audioTracks.map((t) => (
                         <button
                           key={t.id}
                           type="button"
                           onClick={() => handleSelectTrack(t.id)}
-                          className={`w-full text-left px-2 py-1 rounded text-[11px] truncate cursor-pointer ${
-                            t.id === activeAudioTrack.id ? 'bg-[#e9c48c]/25 text-[#f7dca8]' : 'hover:bg-white/10 text-[#d0c9bd]'
+                          className={`w-full text-left px-2 py-1 rounded-md text-[11px] truncate cursor-pointer transition-colors ${
+                            t.id === activeAudioTrack.id ? 'bg-[#d9b47a]/22 text-[#f0d5a4]' : 'hover:bg-[#f5f1ea]/10 text-[#d0c9bd]'
                           }`}
                         >
                           {t.name}
@@ -982,12 +903,12 @@ export default function App() {
                   )}
                 </div>
               ) : (
-                <p className="text-[11.5px] text-[#b8b0a3] leading-relaxed">
+                <p className="text-[11.5px] text-[#beb7ab] leading-relaxed">
                   Pick any MP3, WAV, OGG, or M4A song from your device — it spins the turntable and also appears in your Gaming PC’s Media Player.
                 </p>
               )}
 
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11.5px]">
+              <div className="pt-2.5 border-t border-[#f5f1ea]/10 flex items-center justify-between text-[11.5px]">
                 <span className="text-[#c7c0b4]">Built-in Ambient Vinyl Chords</span>
                 <button
                   type="button"
@@ -999,14 +920,15 @@ export default function App() {
                     const playing = soundEngine.toggleVinyl();
                     setVinylSynthOn(playing);
                   }}
-                  className={`px-2.5 py-1 rounded cursor-pointer font-medium ${
-                    vinylSynthOn ? 'bg-[#e9c48c]/25 text-[#f7dca8]' : 'bg-white/10 text-[#e0d9ce] hover:bg-white/20'
+                  className={`px-2.5 py-1 rounded-md cursor-pointer font-medium transition-colors ${
+                    vinylSynthOn ? 'bg-[#d9b47a]/22 text-[#f0d5a4] border border-[#d9b47a]/40' : 'hud-ghost-btn'
                   }`}
                 >
                   {vinylSynthOn ? 'Stop Synth' : 'Play Synth'}
                 </button>
               </div>
-            </div>
+              </div>
+            </>
           )}
 
         </>

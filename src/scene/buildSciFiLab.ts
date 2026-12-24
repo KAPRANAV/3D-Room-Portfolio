@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ARMOR_SUITS, buildArmoredSuit, createArmorTextureSuite, type ArmorTextureSuite, type SuitSpec } from './buildSuits';
+import { ARMOR_SUITS, createArmorTextureSuite, type ArmorTextureSuite, type SuitSpec } from './buildSuits';
+import { loadGltfWithRetry } from './loadGltfWithRetry';
 import { buildCombatRobots, type CombatRobotRef } from './buildRobots';
 import type { ColliderBox } from './buildBedroom';
 
@@ -31,6 +32,7 @@ export interface SuitBayRef {
   ringMat: THREE.MeshStandardMaterial;
   spotLight?: THREE.PointLight;
   equipped: boolean;
+  chestWorldPos?: THREE.Vector3;
 }
 
 export interface CombatDroneRef {
@@ -74,7 +76,9 @@ export interface SciFiLabRefs {
   domeGroup: THREE.Group;
   domeMesh: THREE.Mesh;
   setSuitEquipped: (suitId: string | null) => void;
+  updateHoverSuit: (elapsed: number) => void;
   setDomeLightsActive: (active: boolean) => void;
+  setLabGeometryVisible: (visible: boolean) => void;
   resetDrones: () => void;
   dispose: () => void;
 }
@@ -756,8 +760,8 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   }
 
   const hallSignTex = createSignTexture(
-    'ARMOR BAY // HALL OF SUITS',
-    'EQUIP [E] · FLIGHT [F] · Q POWER · X TECH · V OVERDRIVE',
+    'STARK ARMOR BAY // IRON MAN',
+    'CLICK OR [E] TO EQUIP IRON MAN · BLAST DOOR [E]',
     '#5ee6ff',
     maxAniso
   );
@@ -776,15 +780,11 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
   labLights.push(holoConsoleLight);
 
   // =========================================================================
-  // 3. HALL OF ARMOR — 6 SCULPTED SUITS WITH UNIQUE TECH, POWERS & TECHNIQUES
+  // 3. CENTER HERO IRON MAN PEDESTAL (OPEN WALK-AROUND DISPLAY)
   // =========================================================================
+  const hoverSuitUpdaters: ((elapsed: number) => void)[] = [];
   const bayCoords: [number, number, number][] = [
-    [-4.9, 5.9, Math.PI / 2],
-    [-4.9, 8.5, Math.PI / 2],
-    [-4.9, 11.1, Math.PI / 2],
-    [4.9, 5.9, -Math.PI / 2],
-    [4.9, 8.5, -Math.PI / 2],
-    [4.9, 11.1, -Math.PI / 2],
+    [0, 8.5, Math.PI],
   ];
 
   ARMOR_SUITS.forEach((spec, idx) => {
@@ -793,73 +793,288 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     bay.position.set(bx, 0, bz);
     bay.rotation.y = rotY;
 
-    const pedBottom = new THREE.Mesh(track(new THREE.CylinderGeometry(0.86, 0.96, 0.14, 28)), darkRibMat);
-    pedBottom.position.y = 0.07;
-    bay.add(pedBottom);
-    const pedTop = new THREE.Mesh(track(new THREE.CylinderGeometry(0.68, 0.78, 0.12, 28)), brushedSteelMat);
-    pedTop.position.y = 0.2;
+    // Stepped circular hero podium (open on all sides so players can walk straight around to the arena)
+    const pedBase = new THREE.Mesh(track(new THREE.CylinderGeometry(1.18, 1.32, 0.08, 48)), darkRibMat);
+    pedBase.position.y = 0.04;
+    pedBase.receiveShadow = true;
+    bay.add(pedBase);
+
+    const pedMid = new THREE.Mesh(track(new THREE.CylinderGeometry(0.92, 1.04, 0.1, 48)), darkRibMat);
+    pedMid.position.y = 0.13;
+    pedMid.receiveShadow = true;
+    bay.add(pedMid);
+
+    const pedTop = new THREE.Mesh(track(new THREE.CylinderGeometry(0.76, 0.84, 0.08, 48)), brushedSteelMat);
+    pedTop.position.y = 0.22;
+    pedTop.receiveShadow = true;
     bay.add(pedTop);
 
     const ringMat = track(
-      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: spec.reactor, emissiveIntensity: 0.42 })
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: spec.reactor, emissiveIntensity: 0.95 })
     );
-    const pedRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.72, 0.022, 8, 32)), ringMat);
+    const pedRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.78, 0.022, 12, 48)), ringMat);
     pedRing.rotation.x = Math.PI / 2;
     pedRing.position.y = 0.265;
     bay.add(pedRing);
 
-    const backWall = new THREE.Mesh(track(new THREE.BoxGeometry(1.75, 3.05, 0.22)), darkRibMat);
-    backWall.position.set(0, 1.525, -0.78);
-    bay.add(backWall);
+    const outerRing = new THREE.Mesh(track(new THREE.TorusGeometry(1.14, 0.014, 10, 48)), ringMat);
+    outerRing.rotation.x = Math.PI / 2;
+    outerRing.position.y = 0.085;
+    bay.add(outerRing);
 
-    [-0.86, 0.86].forEach((sx) => {
-      const pillar = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 3.05, 1.28)), darkRibMat);
-      pillar.position.set(sx, 1.525, -0.18);
-      bay.add(pillar);
-      const accentBar = new THREE.Mesh(track(new THREE.BoxGeometry(0.032, 2.75, 0.04)), ringMat);
-      accentBar.position.set(sx > 0 ? sx - 0.08 : sx + 0.08, 1.5, 0.44);
-      bay.add(accentBar);
-    });
+    // Overhead floating light halo framing the hovering suit from above
+    const haloRing = new THREE.Mesh(track(new THREE.TorusGeometry(1.0, 0.024, 12, 48)), ringMat);
+    haloRing.rotation.x = Math.PI / 2;
+    haloRing.position.y = 3.05;
+    bay.add(haloRing);
 
-    const canopy = new THREE.Mesh(track(new THREE.BoxGeometry(1.86, 0.22, 1.44)), darkRibMat);
-    canopy.position.set(0, 3.06, -0.12);
-    bay.add(canopy);
+    const haloCap = new THREE.Mesh(track(new THREE.CylinderGeometry(1.03, 0.96, 0.08, 48)), darkRibMat);
+    haloCap.position.y = 3.12;
+    bay.add(haloCap);
 
-    [-0.78, 0.78].forEach((gx) => {
-      const fin = new THREE.Mesh(track(new THREE.PlaneGeometry(0.65, 2.65)), glassFinMat);
-      fin.rotation.y = Math.PI / 2;
-      fin.position.set(gx, 1.58, 0.12);
-      bay.add(fin);
-    });
-
+    // Low angled front plaque so nothing blocks Iron Man's silhouette
     const plaqueTex = createPlaqueTexture(spec, maxAniso);
     track(plaqueTex);
     const plaque = new THREE.Mesh(
-      track(new THREE.PlaneGeometry(1.46, 0.46)),
+      track(new THREE.PlaneGeometry(1.06, 0.34)),
       track(new THREE.MeshBasicMaterial({ map: plaqueTex }))
     );
-    plaque.position.set(0, 2.74, 0.61);
+    plaque.position.set(0, 0.36, 1.08);
+    plaque.rotation.x = -0.58;
     bay.add(plaque);
 
-    const suitBuild = buildArmoredSuit(spec, texSuite, maxAniso, isSoftwareGl);
-    suitBuild.group.position.set(0, 0.26, 0.0);
-    bay.add(suitBuild.group);
-    disposables.push(suitBuild);
+    const suitGroup = new THREE.Group();
+    suitGroup.position.set(0, 0.62, 0.0);
+    bay.add(suitGroup);
+
+    // Glowing blue-white plasma thruster plumes on hands & boots (matching reference project)
+    const plumeUniforms = { uTime: { value: 0 }, uPower: { value: 0.92 } };
+    const plumeMat = track(
+      new THREE.ShaderMaterial({
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewPos;
+          void main() {
+            vUv = uv;
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vViewPos = -mvPos.xyz;
+            vNormalView = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform float uPower;
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewPos;
+          void main() {
+            float axial = smoothstep(0.0, 0.88, vUv.y);
+            float coreTip = pow(vUv.y, 1.8);
+            vec3 viewDir = normalize(vViewPos);
+            float fresnel = pow(abs(dot(normalize(vNormalView), viewDir)), 1.6);
+            float machRing = 0.78 + 0.22 * sin(vUv.y * 34.0 + uTime * 52.0);
+            float alpha = axial * fresnel * machRing * uPower;
+            vec3 outerCol = vec3(0.18, 0.74, 1.0);
+            vec3 coreCol = vec3(1.0, 0.98, 0.94);
+            vec3 col = mix(outerCol, coreCol, coreTip * fresnel);
+            gl_FragColor = vec4(col, alpha * 0.92);
+          }
+        `,
+        uniforms: plumeUniforms,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bootPlumeGeo = track(new THREE.CylinderGeometry(0.028, 0.095, 0.68, 12, 1, true));
+    bootPlumeGeo.translate(0, -0.34, 0);
+    const handPlumeGeo = track(new THREE.CylinderGeometry(0.018, 0.052, 0.36, 10, 1, true));
+    handPlumeGeo.translate(0, -0.18, 0);
+    const coreGlowGeo = track(new THREE.SphereGeometry(0.036, 8, 8));
+    const coreGlowMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xdcf6ff,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    const makeDisplayPlume = (geo: THREE.BufferGeometry) => {
+      const m = new THREE.Mesh(geo, plumeMat);
+      m.add(new THREE.Mesh(coreGlowGeo, coreGlowMat));
+      m.visible = false;
+      suitGroup.add(m);
+      return m;
+    };
+    const dispBootL = makeDisplayPlume(bootPlumeGeo);
+    const dispBootR = makeDisplayPlume(bootPlumeGeo);
+    const dispHandL = makeDisplayPlume(handPlumeGeo);
+    const dispHandR = makeDisplayPlume(handPlumeGeo);
+    const dispBones: {
+      footL?: THREE.Object3D;
+      ballL?: THREE.Object3D;
+      footR?: THREE.Object3D;
+      ballR?: THREE.Object3D;
+      handL?: THREE.Object3D;
+      midL?: THREE.Object3D;
+      handR?: THREE.Object3D;
+      midR?: THREE.Object3D;
+      chest?: THREE.Object3D;
+    } = {};
+    const _dispSyncPos = new THREE.Vector3();
+    const _dispSyncPosB = new THREE.Vector3();
+    let dispModelReady = false;
+    let displayMixer: THREE.AnimationMixer | null = null;
+    let displayAction: THREE.AnimationAction | null = null;
+    let displayFlyTime = 3.17;
+    let dispChestOffsetY = 1.2;
+    const chestWorldPos = new THREE.Vector3(bx, 1.82, bz);
+
+    const cancelIronManLoad = loadGltfWithRetry(
+      '/models/iron_man_fortnite.glb',
+      (gltf) => {
+        const model = gltf.scene;
+        model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+
+        const targetHeight = 1.98;
+        const scale = targetHeight / Math.max(size.y, 0.01);
+        model.scale.setScalar(scale);
+        model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+        model.rotation.y = 0;
+
+        model.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const mesh = obj as THREE.Mesh;
+            // Skip shadow casting on high-poly display GLB so opening the bedroom door never stalls shadow passes
+            mesh.castShadow = false;
+            mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            mats.forEach((m) => {
+              const sm = m as THREE.MeshStandardMaterial;
+              if (!sm) return;
+              if (typeof sm.envMapIntensity === 'number') sm.envMapIntensity = 1.38;
+              [sm.map, sm.normalMap, sm.roughnessMap, sm.metalnessMap].forEach((t) => {
+                if (t) t.anisotropy = Math.min(4, maxAniso);
+              });
+            });
+          }
+          const n = obj.name.toLowerCase();
+          if (!dispBones.footL && /^foot_l/.test(n)) dispBones.footL = obj;
+          else if (!dispBones.ballL && /^ball_l/.test(n) && !/end/.test(n)) dispBones.ballL = obj;
+          else if (!dispBones.footR && /^foot_r/.test(n)) dispBones.footR = obj;
+          else if (!dispBones.ballR && /^ball_r/.test(n) && !/end/.test(n)) dispBones.ballR = obj;
+          else if (!dispBones.handL && /^hand_l/.test(n)) dispBones.handL = obj;
+          else if (!dispBones.midL && /^middle_01_l/.test(n)) dispBones.midL = obj;
+          else if (!dispBones.handR && /^hand_r/.test(n)) dispBones.handR = obj;
+          else if (!dispBones.midR && /^middle_01_r/.test(n)) dispBones.midR = obj;
+          else if (!dispBones.chest && /^spine_04/.test(n)) dispBones.chest = obj;
+        });
+
+        suitGroup.add(model);
+
+        if (gltf.animations && gltf.animations.length > 0) {
+          const poseClip =
+            gltf.animations.find((a) => /Emote_HighTower_Tomato_ToSuit_CMM\.001$/i.test(a.name)) ??
+            gltf.animations.find((a) => /ToSuit/i.test(a.name)) ??
+            gltf.animations[0];
+          displayMixer = new THREE.AnimationMixer(model);
+          displayAction = displayMixer.clipAction(poseClip);
+          displayFlyTime = Math.min(3.17, poseClip.duration);
+          displayAction.play();
+          displayAction.paused = true;
+          displayAction.time = displayFlyTime;
+          displayMixer.update(0.0001);
+        }
+
+        // Cache static bone-local plume & chest offsets ONCE (zero per-frame matrix/mixer overhead)
+        suitGroup.updateMatrixWorld(true);
+        const cacheMid = (
+          p: THREE.Mesh,
+          boneA: THREE.Object3D | undefined,
+          boneB: THREE.Object3D | undefined,
+          weightB: number,
+          yOff: number
+        ) => {
+          if (!boneA) return;
+          boneA.getWorldPosition(_dispSyncPos);
+          if (boneB) {
+            boneB.getWorldPosition(_dispSyncPosB);
+            _dispSyncPos.lerp(_dispSyncPosB, weightB);
+          }
+          suitGroup.worldToLocal(_dispSyncPos);
+          p.position.set(_dispSyncPos.x, _dispSyncPos.y + yOff, _dispSyncPos.z);
+        };
+        cacheMid(dispBootL, dispBones.footL, dispBones.ballL, 0.48, -0.055);
+        cacheMid(dispBootR, dispBones.footR, dispBones.ballR, 0.48, -0.055);
+        cacheMid(dispHandL, dispBones.handL, dispBones.midL, 0.52, -0.015);
+        cacheMid(dispHandR, dispBones.handR, dispBones.midR, 0.52, -0.015);
+        const chestLocalY = dispBones.chest
+          ? suitGroup.worldToLocal(dispBones.chest.getWorldPosition(_dispSyncPos)).y
+          : 1.2;
+        dispChestOffsetY = chestLocalY;
+
+        dispModelReady = true;
+        dispBootL.visible = dispBootR.visible = dispHandL.visible = dispHandR.visible = true;
+
+        disposables.push({
+          dispose: () => {
+            displayMixer?.stopAllAction();
+            model.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                const mesh = obj as THREE.Mesh;
+                mesh.geometry.dispose();
+                const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                mats.forEach((m) => m?.dispose());
+              }
+            });
+          },
+        });
+      },
+      () => {
+        // Ignore load failure silently; hitBox still allows equipping
+      }
+    );
+    disposables.push({ dispose: cancelIronManLoad });
+
+    hoverSuitUpdaters.push((elapsed: number) => {
+      if (!dispModelReady || !suitGroup.visible) return;
+      const hoverY = 0.62 + Math.sin(elapsed * 2.2) * 0.04;
+      suitGroup.position.y = hoverY;
+      suitGroup.rotation.y = Math.sin(elapsed * 0.9) * 0.06;
+      plumeUniforms.uTime.value = elapsed;
+      chestWorldPos.set(bx, hoverY + dispChestOffsetY, bz);
+      const flicker = 0.92 + Math.sin(elapsed * 42) * 0.08;
+      dispBootL.scale.set(1.0, 1.05 * flicker, 1.0);
+      dispBootR.scale.set(1.0, 1.05 * flicker, 1.0);
+      dispHandL.scale.set(0.9, 0.85 * flicker, 0.9);
+      dispHandR.scale.set(0.9, 0.85 * flicker, 0.9);
+    });
 
     const hitBox = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.38, 2.3, 1.2)),
+      track(new THREE.BoxGeometry(1.42, 2.38, 1.28)),
       track(new THREE.MeshBasicMaterial({ visible: false }))
     );
-    hitBox.position.set(0, 1.38, 0.15);
+    hitBox.position.set(0, 1.6, 0.0);
     hitBox.userData.action = `suit:${spec.id}`;
     hitBox.userData.label = `Equip ${spec.mark} — ${spec.abilityName}`;
     hitBox.layers.enable(1);
     bay.add(hitBox);
     interactables.push(hitBox);
 
-    suitBays.push({ spec, suitGroup: suitBuild.group, ringMat, equipped: false });
+    suitBays.push({ spec, suitGroup, ringMat, equipped: false, chestWorldPos });
     group.add(bay);
-    colliders.push({ minX: bx - 0.85, maxX: bx + 0.85, minZ: bz - 0.85, maxZ: bz + 0.85 });
+    // Compact circular-equivalent collider so players can walk smoothly around the center pedestal
+    colliders.push({ minX: bx - 0.78, maxX: bx + 0.78, minZ: bz - 0.78, maxZ: bz + 0.78 });
   });
 
   // Armor bays are illuminated by the 2 shared overhead lab lights + RoomEnvironment PMREM
@@ -1161,6 +1376,16 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     });
   };
 
+  let lastLabGeomVis = true;
+  const setLabGeometryVisible = (visible: boolean) => {
+    if (lastLabGeomVis === visible) return;
+    lastLabGeomVis = visible;
+    group.children.forEach((child) => {
+      if (child === domeGroup || (child as THREE.Light).isLight) return;
+      child.visible = visible;
+    });
+  };
+
   const resetDrones = () => {
     drones.forEach((dr) => {
       dr.alive = true;
@@ -1209,7 +1434,11 @@ export function buildSciFiLab(renderer: THREE.WebGLRenderer, isSoftwareGl: boole
     domeGroup,
     domeMesh,
     setSuitEquipped,
+    updateHoverSuit: (elapsed: number) => {
+      hoverSuitUpdaters.forEach((fn) => fn(elapsed));
+    },
     setDomeLightsActive,
+    setLabGeometryVisible,
     resetDrones,
     dispose: () => {
       texSuite.dispose();

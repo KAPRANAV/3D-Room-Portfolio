@@ -309,7 +309,7 @@ export function buildCombatRobots(
   });
 
   // Load victor_von_doom.glb once (with MeshoptDecoder + automatic retry) and clone across all 6 enemies
-  loadGltfWithRetry(
+  const cancelDoomLoad = loadGltfWithRetry(
     '/models/victor_von_doom.glb',
     (gltf) => {
       const template = gltf.scene;
@@ -430,6 +430,7 @@ export function buildCombatRobots(
   return {
     robots,
     dispose: () => {
+      cancelDoomLoad();
       disposables.forEach((d) => {
         try {
           d.dispose();

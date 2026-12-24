@@ -113,7 +113,18 @@ const GUESTBOOK_KEY = 'pranav_room_guestbook_v1';
 function loadGuestbook(): GuestEntry[] {
   try {
     const raw = localStorage.getItem(GUESTBOOK_KEY);
-    if (raw) return JSON.parse(raw) as GuestEntry[];
+    if (!raw) return DEFAULT_GUESTBOOK;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_GUESTBOOK;
+    return parsed.filter(
+      (item): item is GuestEntry =>
+        !!item &&
+        typeof item === 'object' &&
+        typeof (item as GuestEntry).id === 'string' &&
+        typeof (item as GuestEntry).author === 'string' &&
+        typeof (item as GuestEntry).message === 'string' &&
+        typeof (item as GuestEntry).date === 'string'
+    );
   } catch {
     // ignore
   }
@@ -793,7 +804,11 @@ export function BrowserApp({ onOpenApp }: { onOpenApp: (appId: string) => void }
               title={currentUrl}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
+              sandbox={
+                currentUrl.startsWith('https://www.youtube-nocookie.com/embed/')
+                  ? 'allow-scripts allow-same-origin allow-forms allow-popups'
+                  : 'allow-scripts allow-forms allow-popups'
+              }
               referrerPolicy="no-referrer-when-downgrade"
               className="flex-1 w-full border-0 bg-white"
               onLoad={() => {

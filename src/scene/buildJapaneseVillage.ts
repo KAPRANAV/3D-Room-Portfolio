@@ -429,7 +429,15 @@ export function buildJapaneseVillage(
 
   // Stone-paved Kyoto garden path
   const stoneTex = track(createStonePathTexture(maxAniso));
-  const stonePathMat = track(new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: rockPbr.bumpMap, bumpScale: 0.03, roughness: 0.88 }));
+  const stonePathMat = track(
+    new THREE.MeshStandardMaterial({
+      map: stoneTex,
+      bumpMap: rockPbr.bumpMap,
+      bumpScale: 0.036,
+      roughness: 0.78,
+      envMapIntensity: 1.15,
+    })
+  );
   const stoneStepGeo = track(new THREE.CylinderGeometry(0.7, 0.78, 0.09, 10));
   for (let i = 0; i < 24; i++) {
     const px = -5.6 - i * 0.95;
@@ -455,6 +463,10 @@ export function buildJapaneseVillage(
   const bridgeGroup = new THREE.Group();
   bridgeGroup.position.set(-11.4, -0.26, 2.6);
   bridgeGroup.rotation.y = 0.25;
+  const bridgeRailPtsL: THREE.Vector3[] = [];
+  const bridgeRailPtsR: THREE.Vector3[] = [];
+  const giboshiMat = track(new THREE.MeshStandardMaterial({ color: 0xd4ad5c, roughness: 0.24, metalness: 0.92, envMapIntensity: 1.4 }));
+  const giboshiGeo = track(new THREE.SphereGeometry(0.058, 10, 8));
   for (let i = 0; i < 9; i++) {
     const t = (i / 8) * 2 - 1;
     const bx = t * 1.95;
@@ -464,15 +476,35 @@ export function buildJapaneseVillage(
     plank.rotation.z = -t * 0.42;
     bridgeGroup.add(plank);
     [-0.5, 0.5].forEach((rz) => {
-      const post = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 0.42, 0.08)), vermilionMat);
+      const post = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 0.44, 0.08)), vermilionMat);
       post.position.set(bx, by + 0.22, rz);
       bridgeGroup.add(post);
+      if (i === 0 || i === 4 || i === 8) {
+        const cap = new THREE.Mesh(giboshiGeo, giboshiMat);
+        cap.scale.set(1, 1.25, 1);
+        cap.position.set(bx, by + 0.47, rz);
+        bridgeGroup.add(cap);
+      }
     });
+    bridgeRailPtsL.push(new THREE.Vector3(bx, by + 0.42, -0.5));
+    bridgeRailPtsR.push(new THREE.Vector3(bx, by + 0.42, 0.5));
   }
+  const railGeoL = track(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bridgeRailPtsL), 20, 0.036, 8, false));
+  const railGeoR = track(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bridgeRailPtsR), 20, 0.036, 8, false));
+  bridgeGroup.add(new THREE.Mesh(railGeoL, vermilionMat));
+  bridgeGroup.add(new THREE.Mesh(railGeoR, vermilionMat));
   group.add(bridgeGroup);
 
   // Bamboo Garden Fence
-  const bambooMat = track(new THREE.MeshStandardMaterial({ color: 0x768649, roughness: 0.6 }));
+  const bambooMat = track(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x768649,
+      roughness: 0.42,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.32,
+      envMapIntensity: 1.1,
+    })
+  );
   const bambooPostGeo = track(new THREE.CylinderGeometry(0.042, 0.048, 0.78, 8));
   const bambooRailGeo = track(new THREE.CylinderGeometry(0.024, 0.024, 1.18, 8));
   bambooRailGeo.rotateX(Math.PI / 2);

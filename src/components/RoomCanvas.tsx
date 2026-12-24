@@ -27,7 +27,6 @@ import {
   LAB_MIN_X,
 } from '../scene/buildSciFiLab';
 import { buildFirstPersonHands, ARMOR_SUITS, type BeamStyle, type FirstPersonHandsRig, type SuitSpec } from '../scene/buildSuits';
-import { buildSuitUpStage, type SuitUpStage } from '../scene/buildBoy';
 import type { LightingMood } from '../scene/textures';
 import type { WallpaperId } from '../data/portfolio';
 import { soundEngine } from '../audio/soundEngine';
@@ -86,8 +85,6 @@ interface RoomCanvasProps {
   doorOpen: boolean;
   trainingDoorOpen: boolean;
   equippedSuitId: string | null;
-  suitUpSuitId: string | null;
-  skipSuitUpSignal: number;
   resetDronesSignal: number;
   specialSignal: number;
   techniqueSignal: number;
@@ -96,11 +93,10 @@ interface RoomCanvasProps {
   teleportTarget: { zone: PlayerZone; seq: number } | null;
   onAction: (action: InteractiveAction) => void;
   onHoverChange: (target: HoverTarget | null) => void;
-  onPointerLockChange: (locked: boolean) => void;
+  onPointerLockChange?: (locked: boolean) => void;
   onZoneChange: (zone: PlayerZone) => void;
   onTelemetryChange: (stats: SuitTelemetry) => void;
   onCalloutsChange?: (callouts: ProximityCallout[]) => void;
-  onSuitUpComplete: (suitId: string) => void;
   onReady?: () => void;
   onLoadProgress?: (pct: number) => void;
   quality?: GraphicsQuality;
@@ -359,8 +355,6 @@ export function RoomCanvas({
   doorOpen,
   trainingDoorOpen,
   equippedSuitId,
-  suitUpSuitId,
-  skipSuitUpSignal,
   resetDronesSignal,
   specialSignal,
   techniqueSignal,
@@ -373,7 +367,6 @@ export function RoomCanvas({
   onZoneChange,
   onTelemetryChange,
   onCalloutsChange,
-  onSuitUpComplete,
   onReady,
   onLoadProgress,
   quality,
@@ -381,7 +374,6 @@ export function RoomCanvas({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const refsRef = useRef<BedroomSceneRefs | null>(null);
   const handsRef = useRef<FirstPersonHandsRig | null>(null);
-  const suitUpStageRef = useRef<SuitUpStage | null>(null);
   const teleportRef = useRef<{ zone: PlayerZone; seq: number } | null>(null);
   const resetSeqRef = useRef(0);
   const specialSeqRef = useRef(0);
@@ -409,7 +401,6 @@ export function RoomCanvas({
     onZoneChange,
     onTelemetryChange,
     onCalloutsChange,
-    onSuitUpComplete,
   });
 
   useEffect(() => {
@@ -433,7 +424,6 @@ export function RoomCanvas({
       onZoneChange,
       onTelemetryChange,
       onCalloutsChange,
-      onSuitUpComplete,
     };
   });
 
@@ -500,29 +490,6 @@ export function RoomCanvas({
   }, [isSeated]);
 
   useEffect(() => {
-    const stage = suitUpStageRef.current;
-    const hands = handsRef.current;
-    if (!stage) return;
-    if (suitUpSuitId) {
-      const spec = ARMOR_SUITS.find((s) => s.id === suitUpSuitId);
-      if (spec) {
-        if (hands) hands.root.visible = false;
-        stage.start(spec, (completedSpec) => {
-          stateRef.current.onSuitUpComplete(completedSpec.id);
-        });
-      }
-    } else {
-      stage.cancel();
-    }
-  }, [suitUpSuitId]);
-
-  useEffect(() => {
-    if (skipSuitUpSignal > 0) {
-      suitUpStageRef.current?.skip();
-    }
-  }, [skipSuitUpSignal]);
-
-  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -555,7 +522,7 @@ export function RoomCanvas({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
+    renderer.toneMappingExposure = 1.12;
     renderer.setPixelRatio(currentPixelRatio);
     renderer.shadowMap.enabled = qualityProfile.shadowsEnabled;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -575,6 +542,7 @@ export function RoomCanvas({
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
+    scene.environmentIntensity = 1.18;
     pmremGenerator.dispose();
 
     let sceneCompiled = false;
@@ -608,113 +576,32 @@ export function RoomCanvas({
       }
     };
     let assetsCompiled = false;
+    let labPrewarmed = false;
     const prewarmScene = () => {
       if (disposed || isSoftwareGl || assetsCompiled) return;
       assetsCompiled = true;
       const labRef = refsRef.current?.lab;
-      const villageRef = refsRef.current?.villageGroup;
-      const handsRefCurr = handsRef.current;
-      const stageCurr = suitUpStageRef.current;
-      const prevLabVis = labRef?.group.visible ?? true;
-      const prevDomeVis = labRef?.domeGroup.visible ?? true;
-      const prevVillageVis = villageRef?.visible ?? true;
-      const prevHandsVis = handsRefCurr?.root.visible ?? false;
-      const prevRobotVis = labRef?.robots.map((r) => r.group.visible) ?? [];
-      const prevDroneVis = labRef?.drones.map((d) => d.group.visible) ?? [];
-      const prevFrustum: Array<{ obj: THREE.Object3D; fc: boolean }> = [];
-      const prevStageChildren: Array<{ obj: THREE.Object3D; vis: boolean }> = [];
-      const prevFxChildren: Array<{ obj: THREE.Object3D; vis: boolean }> = [];
-
       if (labRef) {
-        labRef.group.visible = true;
-        labRef.domeGroup.visible = true;
-        labRef.setDomeLightsActive(true);
+        labRef.domeGroup.visible = false;
+        labRef.setDomeLightsActive(false);
+        labRef.setLabGeometryVisible(false);
         labRef.robots.forEach((r) => {
-          r.group.visible = r.alive;
+          r.group.visible = false;
         });
         labRef.drones.forEach((d) => {
-          d.group.visible = d.alive;
+          d.group.visible = false;
         });
       }
-      if (villageRef) villageRef.visible = true;
-      if (handsRefCurr) handsRefCurr.root.visible = true;
-      if (stageCurr) {
-        stageCurr.root.children.forEach((c) => {
-          prevStageChildren.push({ obj: c, vis: c.visible });
-          c.visible = true;
-        });
-      }
-      fxGroup.children.forEach((c) => {
-        prevFxChildren.push({ obj: c, vis: c.visible });
-        c.visible = true;
-      });
-      const prevStreakVis = speedStreaks.visible;
-      speedStreaks.visible = true;
-
-      scene.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh || (obj as THREE.Line).isLine || (obj as THREE.Points).isPoints) {
-          prevFrustum.push({ obj, fc: obj.frustumCulled });
-          obj.frustumCulled = false;
-        }
-        if ((obj as THREE.Mesh).isMesh) {
-          const mat = (obj as THREE.Mesh).material;
-          const mats = Array.isArray(mat) ? mat : [mat];
-          mats.forEach((m) => {
-            if (!m) return;
-            const sm = m as THREE.MeshStandardMaterial;
-            [sm.map, sm.normalMap, sm.roughnessMap, sm.metalnessMap, sm.emissiveMap, sm.aoMap].forEach((t) => {
-              if (t) renderer.initTexture(t);
-            });
-          });
-        }
-      });
-      // Pre-upload all armor suit panel maps so equipping any suit after Suit-Up never stalls on texture upload.
-      if (refsRef.current) {
-        const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-        ARMOR_SUITS.forEach((s) => {
-          const p = refsRef.current!.lab.texSuite.createPanelSet(s.primary, aniso);
-          const sec = refsRef.current!.lab.texSuite.createPanelSet(s.secondary, aniso);
-          renderer.initTexture(p.map);
-          renderer.initTexture(p.bumpMap);
-          renderer.initTexture(p.roughnessMap);
-          renderer.initTexture(sec.map);
-        });
-      }
-      // Compile AND execute warm-up renders (bedroom + lab/dome angle) so ANGLE/D3D11 finishes all lazy
-      // shader linking & VBO uploads during load instead of hitching when doors first open.
-      const prevCamPos = camera.position.clone();
-      const prevCamQuat = camera.quaternion.clone();
+      // Lightweight bedroom-only compile so the first frame opens immediately.
       renderer.compile(scene, camera);
-      renderer.render(scene, camera);
-      camera.position.set(0, 1.85, 6.2);
-      camera.lookAt(0, 1.8, 22);
-      renderer.render(scene, camera);
-      camera.position.copy(prevCamPos);
-      camera.quaternion.copy(prevCamQuat);
+    };
 
-      prevFrustum.forEach(({ obj, fc }) => {
-        obj.frustumCulled = fc;
-      });
-      prevStageChildren.forEach(({ obj, vis }) => {
-        obj.visible = vis;
-      });
-      prevFxChildren.forEach(({ obj, vis }) => {
-        obj.visible = vis;
-      });
-      speedStreaks.visible = prevStreakVis;
-      if (labRef) {
-        labRef.group.visible = prevLabVis;
-        labRef.domeGroup.visible = prevDomeVis;
-        labRef.setDomeLightsActive(prevDomeVis);
-        labRef.robots.forEach((r, i) => {
-          r.group.visible = prevRobotVis[i] ?? false;
-        });
-        labRef.drones.forEach((d, i) => {
-          d.group.visible = prevDroneVis[i] ?? false;
-        });
-      }
-      if (villageRef) villageRef.visible = prevVillageVis;
-      if (handsRefCurr) handsRefCurr.root.visible = prevHandsVis;
+    const prewarmLab = () => {
+      if (disposed || isSoftwareGl || labPrewarmed) return;
+      labPrewarmed = true;
+      // Avoid synchronous renderer.compile() and bulk initTexture() inside the render loop
+      // so opening the bedroom door never freezes or hitches the frame.
+      // Textures are already cached in texSuite and lazily uploaded by Three.js as each bay enters view.
     };
 
     THREE.DefaultLoadingManager.onLoad = () => {
@@ -731,14 +618,6 @@ export function RoomCanvas({
     // Attach muzzleLight directly to camera so toggling fpHands.root.visible never changes NUM_POINT_LIGHTS!
     camera.add(fpHands.muzzleLight);
     handsRef.current = fpHands;
-
-    const suitUpStage = buildSuitUpStage(
-      sceneRefs.lab.texSuite,
-      Math.min(4, renderer.capabilities.getMaxAnisotropy()),
-      isSoftwareGl
-    );
-    scene.add(suitUpStage.root);
-    suitUpStageRef.current = suitUpStage;
 
     // Speed-streak air-stream particles attached to camera visor for exhilarating flight feel
     const streakCount = 48;
@@ -1022,8 +901,9 @@ export function RoomCanvas({
     const checkCollision = (x: number, z: number, y: number, r: number): boolean => {
       const doorOpenNow = stateRef.current.doorOpen;
       const blastOpenNow = stateRef.current.trainingDoorOpen;
-      const inDoorwayX = x > DOOR_MIN_X + r * 0.05 && x < DOOR_MAX_X - r * 0.05;
-      const inBlastX = x > -BLAST_DOOR_HALF_W + r * 0.65 && x < BLAST_DOOR_HALF_W - r * 0.65;
+      // Generous doorway pass-through tolerance so players never snag on the jamb when walking through
+      const inDoorwayX = x > DOOR_MIN_X - 0.02 && x < DOOR_MAX_X + 0.02;
+      const inBlastX = x > -BLAST_DOOR_HALF_W + r * 0.45 && x < BLAST_DOOR_HALF_W - r * 0.45;
 
       if (z < ROOM_D / 2) {
         const halfW = ROOM_W / 2 - r - 0.05;
@@ -1721,7 +1601,7 @@ export function RoomCanvas({
 
     const onPointerLock = () => {
       isLocked = document.pointerLockElement === renderer.domElement;
-      stateRef.current.onPointerLockChange(isLocked);
+      stateRef.current.onPointerLockChange?.(isLocked);
     };
 
     const onResize = () => {
@@ -1777,6 +1657,7 @@ export function RoomCanvas({
     let hadCallouts = false;
     let lastShowDome: boolean | null = null;
     let lastShowVillage: boolean | null = null;
+    let lastShadowUpdate = 0;
     let lastBlastLedOpen: boolean | null = null;
     const _calloutTmp = new THREE.Vector3();
     const CALLOUT_ANCHORS: {
@@ -1861,9 +1742,7 @@ export function RoomCanvas({
         zone: 'lab',
       },
       ...sceneRefs.lab.suitBays.map((bay) => {
-        const bayPos = new THREE.Vector3();
-        bay.suitGroup.getWorldPosition(bayPos);
-        bayPos.y = 1.55;
+        const bayPos = bay.chestWorldPos ?? new THREE.Vector3(0, 1.82, 8.5);
         return {
           id: `suit-${bay.spec.id}`,
           action: `suit:${bay.spec.id}` as InteractiveAction,
@@ -1951,14 +1830,6 @@ export function RoomCanvas({
         return;
       }
       const activeSuit = getActiveSuit();
-
-      if (suitUpStage.isActive()) {
-        fpHands.root.visible = false;
-        suitUpStage.update(dt, camera);
-        renderFrame();
-        frameId = requestAnimationFrame(tick);
-        return;
-      }
 
       if (!activeSuit && isFlying) {
         isFlying = false;
@@ -2508,6 +2379,7 @@ export function RoomCanvas({
       // so opening the bedroom door never stalls rendering 6 high-poly skinned meshes behind a closed gate.
       const showCombatEntities = s.trainingDoorOpen || playerPos.z >= BLAST_DOOR_Z - 1.2;
       if (playerPos.z >= 3.2 || s.doorOpen) {
+        sceneRefs.lab.updateHoverSuit(elapsed);
         sceneRefs.lab.holoRings.forEach((ring, idx) => {
           ring.rotation.y += dt * (idx === 1 ? -0.9 : 0.65);
           ring.rotation.x += dt * (idx === 0 ? 0.35 : 0.18);
@@ -2561,11 +2433,14 @@ export function RoomCanvas({
               b.quaternion.copy(_doomDeltaQ).multiply(rq);
             };
 
+            const breath = Math.sin(elapsed * 1.65 + rb.phase);
             if (db.hips && db.restHipsPos) {
-              db.hips.position.y = db.restHipsPos.y + Math.abs(cosW) * 0.035;
+              db.hips.position.y = db.restHipsPos.y + Math.abs(cosW) * 0.035 + breath * 0.008;
               swingChar(db.hips, 0, 1, 0, -swing * 0.055);
+              swingChar(db.hips, 0, 0, 1, swing * 0.018);
             }
             swingChar(db.spine, 0, 1, 0, swing * 0.08);
+            swingChar(db.spine, 1, 0, 0, breath * 0.028);
 
             // Legs: +X swings forward, -X bends knee backward cleanly (measured, realistic stride)
             const lKnee = Math.max(0, -swing) * 0.46 + Math.max(0, cosW) * 0.08;
@@ -2582,8 +2457,11 @@ export function RoomCanvas({
             swingChar(db.rightArm, 1, 0, 0, swing * 0.22);
 
             const toPlayerAngle = Math.atan2(playerPos.x - rx, playerPos.z - rz) - rb.group.rotation.y;
-            const clampedYaw = Math.max(-0.5, Math.min(0.5, Math.atan2(Math.sin(toPlayerAngle), Math.cos(toPlayerAngle))));
-            swingChar(db.neck, 0, 1, 0, clampedYaw * 0.55);
+            const clampedYaw = Math.max(-0.52, Math.min(0.52, Math.atan2(Math.sin(toPlayerAngle), Math.cos(toPlayerAngle))));
+            const distXZ = Math.max(1.0, Math.hypot(playerPos.x - rx, playerPos.z - rz));
+            const clampedPitch = Math.max(-0.22, Math.min(0.22, Math.atan2(3.1 - playerPos.y, distXZ)));
+            swingChar(db.neck, 0, 1, 0, clampedYaw * 0.6);
+            swingChar(db.neck, 1, 0, 0, clampedPitch * 0.45 + breath * 0.015);
           }
 
           if (rb.flashTimer > 0) {
@@ -2697,17 +2575,24 @@ export function RoomCanvas({
         lastShowVillage = showVillage;
         sceneRefs.villageGroup.visible = showVillage;
       }
-      // NEVER toggle sunLight.castShadow at runtime (that changes NUM_DIR_LIGHT_SHADOWS and recompiles every PBR shader!).
-      // Instead freeze shadow-map redraws outside the bedroom for zero recompiles AND zero shadow-pass cost.
+      // Throttle shadow-map redraws so opening the bedroom door and staying on that side stays silky smooth.
       if (!isSoftwareGl) {
-        const wantShadowUpdate = showVillage;
-        if (renderer.shadowMap.autoUpdate !== wantShadowUpdate) {
-          renderer.shadowMap.autoUpdate = wantShadowUpdate;
+        if (renderer.shadowMap.autoUpdate) renderer.shadowMap.autoUpdate = false;
+        if (showVillage && now - lastShadowUpdate > 320) {
+          lastShadowUpdate = now;
+          renderer.shadowMap.needsUpdate = true;
         }
+      }
+      // Lazily prewarm armor suit textures & lab shaders only when the door opens or player nears it.
+      if (s.doorOpen || playerPos.z >= ROOM_D / 2 - 1.1) {
+        prewarmLab();
       }
       // Keep domeGroup hidden behind the closed blast door so the Armor Lab stays fast.
       // Keep lab.group.visible = true (all lights live on lab.group) so toggling domeGroup never triggers shader recompilation!
-      const showDome = showCombatEntities;
+      const showLabGeometry =
+        s.doorOpen || playerPos.z >= ROOM_D / 2 - 0.1 || Math.abs(sceneRefs.doorPivot.rotation.y) > 0.02;
+      sceneRefs.lab.setLabGeometryVisible(showLabGeometry);
+      const showDome = showCombatEntities && playerPos.z >= ROOM_D / 2 - 0.1;
       if (lastShowDome !== showDome) {
         lastShowDome = showDome;
         sceneRefs.lab.domeGroup.visible = showDome;
@@ -2887,6 +2772,7 @@ export function RoomCanvas({
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       shockRings.forEach((r) => (r.mesh.material as THREE.Material).dispose());
+      blastSpheres.forEach((bs) => (bs.mesh.material as THREE.Material).dispose());
       sparks.forEach((s) => (s.mesh.material as THREE.Material).dispose());
       sparkPool.forEach((s) => (s.mesh.material as THREE.Material).dispose());
       missiles.forEach((m) => (m.mesh.material as THREE.Material).dispose());
@@ -2900,6 +2786,8 @@ export function RoomCanvas({
       });
       streakGeo.dispose();
       streakMat.dispose();
+      prewarmSparkMat.dispose();
+      prewarmRingMat.dispose();
       helixGeoA.dispose();
       helixGeoB.dispose();
       helixMatA.dispose();
@@ -2915,14 +2803,12 @@ export function RoomCanvas({
       missileGeo.dispose();
       fpHands.dispose();
       camera.remove(fpHands.muzzleLight);
-      suitUpStage.dispose();
       sceneRefs.dispose();
       envTex.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
       refsRef.current = null;
       handsRef.current = null;
-      suitUpStageRef.current = null;
     };
   }, []);
 

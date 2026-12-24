@@ -124,49 +124,106 @@ export function createFoliageCardTexture(
   kind: 'sakura' | 'maple' | 'pine' | 'bamboo',
   maxAniso: number
 ): THREE.CanvasTexture {
-  const size = 256;
+  const size = kind === 'sakura' ? 512 : 256;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
   const rand = mulberry32(kind === 'sakura' ? 11 : kind === 'maple' ? 22 : kind === 'pine' ? 33 : 44);
+  const sc = size / 256;
+  ctx.scale(sc, sc);
 
-  // Delicate central woody twig
+  // Delicate branching woody twig
   ctx.strokeStyle = kind === 'bamboo' ? '#4d6131' : '#3a2a1e';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = kind === 'sakura' ? 3.2 : 3;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(128, 240);
-  ctx.quadraticCurveTo(122, 140, 128, 34);
+  ctx.moveTo(128, 244);
+  ctx.quadraticCurveTo(118, 152, 130, 32);
   ctx.stroke();
 
   if (kind === 'sakura') {
-    const colors = ['#f4bacb', '#ffd8e3', '#e79bb3', '#fff0f4', '#d8829d'];
-    for (let i = 0; i < 42; i++) {
-      const ang = rand() * Math.PI * 2;
-      const dist = Math.pow(rand(), 0.72) * 86;
-      const cx = 128 + Math.cos(ang) * dist;
-      const cy = 122 + Math.sin(ang) * dist * 0.92;
-      const r = 10 + rand() * 11;
-      const baseCol = colors[Math.floor(rand() * colors.length)];
-      // 5-petal sakura blossom silhouette
+    // Secondary fine side twigs with cherry bark warmth
+    ctx.strokeStyle = '#473026';
+    ctx.lineWidth = 1.9;
+    [
+      [124, 186, 62, 138],
+      [125, 166, 192, 122],
+      [126, 118, 66, 78],
+      [127, 102, 188, 66],
+    ].forEach(([x0, y0, x1, y1]) => {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 + 8, x1, y1);
+      ctx.stroke();
+    });
+
+    const drawBlossom = (cx: number, cy: number, r: number, depth: number) => {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(rand() * Math.PI * 2);
-      ctx.fillStyle = baseCol;
+
+      // Soft inner shadow behind blossom cluster for depth
+      const petalBase = depth < 0.4 ? '#d98fa7' : depth < 0.75 ? '#f5c2d2' : '#ffe9f0';
+      const petalEdge = depth < 0.4 ? '#f2b8cb' : depth < 0.75 ? '#fff0f5' : '#ffffff';
+      const coreTint = depth < 0.4 ? '#a34062' : '#c94f75';
+
       for (let p = 0; p < 5; p++) {
         ctx.save();
         ctx.rotate((p / 5) * Math.PI * 2);
+        const pg = ctx.createRadialGradient(0, -r * 0.16, r * 0.08, 0, -r * 0.55, r * 0.72);
+        pg.addColorStop(0, coreTint);
+        pg.addColorStop(0.28, petalBase);
+        pg.addColorStop(1, petalEdge);
+        ctx.fillStyle = pg;
+        // Authentic notched sakura petal silhouette
         ctx.beginPath();
-        ctx.ellipse(0, -r * 0.58, r * 0.42, r * 0.56, 0, 0, Math.PI * 2);
+        ctx.moveTo(0, -r * 0.08);
+        ctx.bezierCurveTo(-r * 0.52, -r * 0.25, -r * 0.58, -r * 0.92, -r * 0.14, -r * 1.0);
+        ctx.lineTo(0, -r * 0.84);
+        ctx.lineTo(r * 0.14, -r * 1.0);
+        ctx.bezierCurveTo(r * 0.58, -r * 0.92, r * 0.52, -r * 0.25, 0, -r * 0.08);
         ctx.fill();
         ctx.restore();
       }
-      ctx.fillStyle = '#c45a7a';
+
+      // Delicate golden stamen dots around warm center
+      ctx.fillStyle = '#992d52';
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.15, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = '#ffd573';
+      for (let st = 0; st < 6; st++) {
+        const sa = (st / 6) * Math.PI * 2 + rand() * 0.3;
+        ctx.beginPath();
+        ctx.arc(Math.cos(sa) * r * 0.24, Math.sin(sa) * r * 0.24, r * 0.055, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
+    };
+
+    // Unopened deep-rose cherry buds along outer tips
+    for (let b = 0; b < 14; b++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 62 + rand() * 44;
+      const bx = 128 + Math.cos(ang) * dist;
+      const by = 120 + Math.sin(ang) * dist * 0.9;
+      ctx.fillStyle = '#c85a7e';
+      ctx.beginPath();
+      ctx.ellipse(bx, by, 3.2, 5.2, ang, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Back-layer shaded blossoms -> mid-layer -> sunlit foreground blossoms
+    for (let i = 0; i < 58; i++) {
+      const depth = i / 58;
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.pow(rand(), 0.7) * (depth < 0.4 ? 76 : 94);
+      const cx = 128 + Math.cos(ang) * dist;
+      const cy = 120 + Math.sin(ang) * dist * 0.9;
+      const r = 9.5 + rand() * 11.5;
+      drawBlossom(cx, cy, r, depth);
     }
   } else if (kind === 'maple') {
     const colors = ['#9e2818', '#bf3e1f', '#d96b27', '#7f1f14', '#e38a34'];

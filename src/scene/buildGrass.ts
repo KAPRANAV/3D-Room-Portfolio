@@ -193,25 +193,26 @@ const GRASS_FRAG = /* glsl */ `
   void main() {
     if (vDistFade < 0.02) discard;
 
-    // Ground-contact Ambient Occlusion darkening at root + warmer sunlit dry-olive tips
-    float ao = mix(0.28, 1.0, smoothstep(0.0, 0.68, vHeight));
-    vec3 rootCol = vColor * vec3(0.55, 0.62, 0.44);
-    vec3 tipCol = mix(vColor * vec3(1.16, 1.18, 0.86), vec3(0.56, 0.54, 0.28), 0.22);
-    vec3 albedo = mix(rootCol, tipCol, smoothstep(0.1, 0.95, vHeight));
+    // Ground-contact Ambient Occlusion darkening at root + vibrant sunlit meadow-gold tips
+    float ao = mix(0.42, 1.0, smoothstep(0.0, 0.62, vHeight));
+    vec3 rootCol = vColor * vec3(0.42, 0.56, 0.34);
+    vec3 midCol = vColor * vec3(1.02, 1.16, 0.78);
+    vec3 tipCol = mix(vColor * vec3(1.28, 1.32, 0.88), vec3(0.72, 0.68, 0.34), 0.24);
+    vec3 albedo = mix(rootCol, mix(midCol, tipCol, smoothstep(0.38, 0.96, vHeight)), smoothstep(0.06, 0.55, vHeight));
 
     vec3 n = normalize(gl_FrontFacing ? vNormalW : -vNormalW);
     vec3 sunD = normalize(uSunDir);
     vec3 viewD = normalize(cameraPosition - vWorldPos);
 
-    // Soft wrapped diffuse lighting + hemisphere bounce
-    float wrapNdl = clamp((dot(n, sunD) + 0.45) / 1.45, 0.0, 1.0);
+    // Soft wrapped diffuse lighting + richer sky hemisphere bounce
+    float wrapNdl = clamp((dot(n, sunD) + 0.55) / 1.55, 0.0, 1.0);
     float hemiMix = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 hemiLight = mix(uHemiGround, uHemiSky, hemiMix) * uHemiIntensity * 0.72;
-    vec3 directLight = uSunColor * wrapNdl * clamp(uSunIntensity * 0.34, 0.08, 1.15);
+    vec3 hemiLight = mix(uHemiGround, uHemiSky, hemiMix) * uHemiIntensity * 0.92;
+    vec3 directLight = uSunColor * wrapNdl * clamp(uSunIntensity * 0.44, 0.14, 1.28);
 
-    // Natural backlit subsurface translucency through thin grass tips
-    float backScatter = pow(clamp(dot(viewD, -sunD), 0.0, 1.0), 3.2) * vHeight * 0.62;
-    vec3 sss = uSunColor * vec3(0.95, 1.0, 0.58) * backScatter * clamp(uSunIntensity * 0.32, 0.0, 0.9);
+    // Natural backlit subsurface translucency through thin sunlit grass tips
+    float backScatter = pow(clamp(dot(viewD, -sunD), 0.0, 1.0), 2.6) * (0.25 + vHeight * 0.85) * 0.82;
+    vec3 sss = uSunColor * vec3(0.96, 1.04, 0.54) * backScatter * clamp(uSunIntensity * 0.38, 0.0, 1.0);
 
     vec3 col = (albedo * (hemiLight + directLight) + sss) * ao;
 

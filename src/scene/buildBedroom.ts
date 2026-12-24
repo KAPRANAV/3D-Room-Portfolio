@@ -373,10 +373,10 @@ export function buildBedroomScene(
     new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.29, metalness: 0.88, envMapIntensity: 1.25 })
   );
   const brushedAluminumMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xc6cbd2, roughness: 0.21, metalness: 0.95, envMapIntensity: 1.4 })
+    new THREE.MeshStandardMaterial({ color: 0xc6cbd2, roughness: 0.2, metalness: 0.95, envMapIntensity: 1.6 })
   );
   const brushedBrassMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xcfa75c, roughness: 0.25, metalness: 0.92, envMapIntensity: 1.35 })
+    new THREE.MeshStandardMaterial({ color: 0xcfa75c, roughness: 0.23, metalness: 0.92, envMapIntensity: 1.55 })
   );
   const walnutMat = track(
     q.useClearcoat
@@ -385,10 +385,11 @@ export function buildBedroomScene(
           bumpMap: walnutSet.bumpMap,
           bumpScale: 0.006,
           roughnessMap: walnutSet.roughnessMap,
-          roughness: 0.48,
+          roughness: 0.44,
           metalness: 0.03,
-          clearcoat: 0.24,
-          clearcoatRoughness: 0.34,
+          clearcoat: 0.32,
+          clearcoatRoughness: 0.28,
+          envMapIntensity: 1.12,
         })
       : new THREE.MeshStandardMaterial({
           map: walnutSet.map,
@@ -407,10 +408,11 @@ export function buildBedroomScene(
           bumpScale: 0.006,
           roughnessMap: walnutSet.roughnessMap,
           color: 0x8b6c54,
-          roughness: 0.52,
+          roughness: 0.48,
           metalness: 0.03,
-          clearcoat: 0.2,
-          clearcoatRoughness: 0.38,
+          clearcoat: 0.26,
+          clearcoatRoughness: 0.34,
+          envMapIntensity: 1.1,
         })
       : new THREE.MeshStandardMaterial({
           map: walnutSet.map,
@@ -434,20 +436,73 @@ export function buildBedroomScene(
     })
   );
   const ceilingMat = track(new THREE.MeshStandardMaterial({ color: 0xece8e1, roughness: 0.94, metalness: 0 }));
-  const terracottaMat = track(new THREE.MeshStandardMaterial({ color: 0xb16244, roughness: 0.84, metalness: 0 }));
-  const foliageMat = track(new THREE.MeshStandardMaterial({ color: 0x3f6440, roughness: 0.66, metalness: 0, side: THREE.DoubleSide }));
-  const foliageDarkMat = track(new THREE.MeshStandardMaterial({ color: 0x2f4d31, roughness: 0.72, metalness: 0, side: THREE.DoubleSide }));
+  const terracottaMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xb56444,
+      roughness: 0.78,
+      metalness: 0.02,
+      envMapIntensity: 0.6,
+    })
+  );
+  const foliageMat = track(
+    q.useClearcoat
+      ? new THREE.MeshPhysicalMaterial({
+          color: 0x3b6e3f,
+          roughness: 0.42,
+          metalness: 0,
+          clearcoat: 0.22,
+          clearcoatRoughness: 0.42,
+          envMapIntensity: 0.9,
+          side: THREE.DoubleSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0x3b6e3f,
+          roughness: 0.56,
+          metalness: 0,
+          side: THREE.DoubleSide,
+        })
+  );
+  const foliageDarkMat = track(
+    q.useClearcoat
+      ? new THREE.MeshPhysicalMaterial({
+          color: 0x2b532f,
+          roughness: 0.48,
+          metalness: 0,
+          clearcoat: 0.16,
+          clearcoatRoughness: 0.48,
+          envMapIntensity: 0.8,
+          side: THREE.DoubleSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0x2b532f,
+          roughness: 0.62,
+          metalness: 0,
+          side: THREE.DoubleSide,
+        })
+  );
 
   // --- ROOM SHELL (8.4m x 7.2m x 3.2m) ---
   const floorMat = track(
-    new THREE.MeshStandardMaterial({
-      map: oakTex.map,
-      bumpMap: oakTex.bumpMap,
-      bumpScale: 0.012,
-      roughnessMap: oakTex.roughnessMap,
-      roughness: 0.68,
-      metalness: 0.03,
-    })
+    q.useClearcoat
+      ? new THREE.MeshPhysicalMaterial({
+          map: oakTex.map,
+          bumpMap: oakTex.bumpMap,
+          bumpScale: 0.016,
+          roughnessMap: oakTex.roughnessMap,
+          roughness: 0.54,
+          metalness: 0.04,
+          clearcoat: 0.28,
+          clearcoatRoughness: 0.36,
+          envMapIntensity: 0.98,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: oakTex.map,
+          bumpMap: oakTex.bumpMap,
+          bumpScale: 0.014,
+          roughnessMap: oakTex.roughnessMap,
+          roughness: 0.6,
+          metalness: 0.04,
+        })
   );
   const floor = new THREE.Mesh(track(new THREE.PlaneGeometry(ROOM_W, ROOM_D)), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -1052,12 +1107,31 @@ export function buildBedroomScene(
   const botPanel = new THREE.Mesh(track(new THREE.BoxGeometry(caseW, 0.022, caseD)), matteBlackMat);
   botPanel.position.set(0, pcBaseY + 0.011, 0);
   pcGroup.add(botPanel);
+  // 4 grounded rubber + brushed-aluminum chassis feet
+  const pcFootGeo = track(new THREE.CylinderGeometry(0.02, 0.018, pcBaseY, 12));
+  const pcFootRimGeo = track(new THREE.CylinderGeometry(0.021, 0.021, 0.005, 12));
+  [
+    [-caseW / 2 + 0.032, -caseD / 2 + 0.04],
+    [caseW / 2 - 0.032, -caseD / 2 + 0.04],
+    [-caseW / 2 + 0.032, caseD / 2 - 0.04],
+    [caseW / 2 - 0.032, caseD / 2 - 0.04],
+  ].forEach(([fx, fz]) => {
+    const foot = new THREE.Mesh(pcFootGeo, matteBlackMat);
+    foot.position.set(fx, pcBaseY * 0.5, fz);
+    const rim = new THREE.Mesh(pcFootRimGeo, brushedAluminumMat);
+    rim.position.set(fx, 0.006, fz);
+    pcGroup.add(foot, rim);
+  });
   const rearPanel = new THREE.Mesh(track(new THREE.BoxGeometry(caseW, caseH, 0.018)), gunmetalMat);
   rearPanel.position.set(0, pcBaseY + caseH / 2, -caseD / 2 + 0.009);
   pcGroup.add(rearPanel);
   const frontBezel = new THREE.Mesh(track(new THREE.BoxGeometry(caseW, caseH, 0.022)), matteBlackMat);
   frontBezel.position.set(0, pcBaseY + caseH / 2, caseD / 2 - 0.011);
   pcGroup.add(frontBezel);
+  // Brushed aluminum vertical front accent trim
+  const frontTrim = new THREE.Mesh(track(new THREE.BoxGeometry(0.008, caseH - 0.02, 0.006)), brushedAluminumMat);
+  frontTrim.position.set(-caseW / 2 + 0.006, pcBaseY + caseH / 2, caseD / 2 + 0.001);
+  pcGroup.add(frontTrim);
   const psuShroud = new THREE.Mesh(track(new THREE.BoxGeometry(caseW - 0.03, 0.1, caseD - 0.05)), matteBlackMat);
   psuShroud.position.set(0.004, pcBaseY + 0.072, 0);
   pcGroup.add(psuShroud);
@@ -1093,6 +1167,13 @@ export function buildBedroomScene(
   const gpuStrip = new THREE.Mesh(track(new THREE.BoxGeometry(0.006, 0.012, 0.23)), aioMat);
   gpuStrip.position.set(-0.047, pcBaseY + 0.205, -0.035);
   pcGroup.add(gpuStrip);
+  // Subtle braided GPU power cable routed down to the PSU shroud
+  const gpuCableCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.03, pcBaseY + 0.195, 0.035),
+    new THREE.Vector3(-0.052, pcBaseY + 0.165, 0.042),
+    new THREE.Vector3(-0.04, pcBaseY + 0.115, 0.032),
+  ]);
+  pcGroup.add(new THREE.Mesh(track(new THREE.TubeGeometry(gpuCableCurve, 12, 0.007, 6, false)), matteBlackMat));
 
   const makeFan = (radius: number, colorHex: number) => {
     const fg = new THREE.Group();
@@ -1145,6 +1226,17 @@ export function buildBedroomScene(
   sideGlass.position.set(-caseW / 2 - 0.002, pcBaseY + caseH / 2, 0);
   sideGlass.renderOrder = 3;
   pcGroup.add(sideGlass);
+  // Crisp dark ceramic border framing the tempered glass side panel
+  [
+    [0.014, caseH - 0.02, -caseD / 2 + 0.014, caseH / 2],
+    [0.014, caseH - 0.02, caseD / 2 - 0.014, caseH / 2],
+    [caseD - 0.02, 0.014, 0, caseH - 0.016],
+    [caseD - 0.02, 0.014, 0, 0.016],
+  ].forEach(([gw, gh, gz, gy]) => {
+    const border = new THREE.Mesh(track(new THREE.BoxGeometry(0.004, gh, gw)), matteBlackMat);
+    border.position.set(-caseW / 2 - 0.003, pcBaseY + gy, gz);
+    pcGroup.add(border);
+  });
 
   const powerLedMat = track(
     new THREE.MeshStandardMaterial({ color: 0x5ae6a0, emissive: 0x3ad189, emissiveIntensity: 0.85 })
@@ -1193,18 +1285,67 @@ export function buildBedroomScene(
   mouseShell.position.set(0.2, deskTopY + 0.021, 0.16);
   deskGroup.add(mouseShell);
 
-  // Studio bookshelf speaker
+  // Studio bookshelf monitor speaker (walnut cabinet + acoustic baffle + recessed woofer & tweeter)
   const sp = new THREE.Group();
   sp.position.set(0.45, deskTopY, -0.18);
   sp.rotation.y = -0.25;
-  sp.add(new THREE.Mesh(track(new THREE.BoxGeometry(0.145, 0.24, 0.17)), darkWalnutMat));
-  sp.children[0].position.y = 0.12;
-  const wRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.044, 0.005, 8, 22)), brushedBrassMat);
-  wRing.position.set(0, 0.082, 0.088);
+  const spCab = new THREE.Mesh(track(createSoftBoxGeometry(0.148, 0.242, 0.172, 4, 4, 4, 0.008)), darkWalnutMat);
+  spCab.position.y = 0.129;
+  spCab.castShadow = true;
+  spCab.receiveShadow = true;
+  sp.add(spCab);
+  // 4 rubber isolation feet grounded cleanly on desk
+  const spFootGeo = track(new THREE.CylinderGeometry(0.012, 0.012, 0.01, 10));
+  [
+    [-0.052, -0.06],
+    [0.052, -0.06],
+    [-0.052, 0.06],
+    [0.052, 0.06],
+  ].forEach(([fx, fz]) => {
+    const foot = new THREE.Mesh(spFootGeo, matteBlackMat);
+    foot.position.set(fx, 0.005, fz);
+    sp.add(foot);
+  });
+  // Recessed matte black front acoustic baffle
+  const spBaffle = new THREE.Mesh(track(new THREE.BoxGeometry(0.132, 0.224, 0.008)), matteBlackMat);
+  spBaffle.position.set(0, 0.129, 0.085);
+  sp.add(spBaffle);
+  // Woofer surround + Kevlar cone + dust cap + brass bezel ring
+  const wRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.047, 0.0055, 10, 26)), brushedBrassMat);
+  wRing.position.set(0, 0.092, 0.089);
   sp.add(wRing);
-  const wCone = new THREE.Mesh(track(new THREE.CircleGeometry(0.042, 20)), track(new THREE.MeshStandardMaterial({ color: 0xc9a65b, roughness: 0.72 })));
-  wCone.position.set(0, 0.082, 0.088);
+  const wSurround = new THREE.Mesh(track(new THREE.TorusGeometry(0.04, 0.005, 8, 24)), matteBlackMat);
+  wSurround.position.set(0, 0.092, 0.089);
+  sp.add(wSurround);
+  const wCone = new THREE.Mesh(
+    track(new THREE.ConeGeometry(0.039, 0.018, 24, 1, true)),
+    track(new THREE.MeshStandardMaterial({ color: 0xc2a152, roughness: 0.62, metalness: 0.15, side: THREE.DoubleSide }))
+  );
+  wCone.rotation.x = -Math.PI / 2;
+  wCone.position.set(0, 0.092, 0.082);
   sp.add(wCone);
+  const wCap = new THREE.Mesh(track(new THREE.SphereGeometry(0.012, 14, 10)), matteBlackMat);
+  wCap.scale.set(1, 1, 0.55);
+  wCap.position.set(0, 0.092, 0.08);
+  sp.add(wCap);
+  // Silk-dome tweeter + waveguide ring
+  const twRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.022, 0.0035, 8, 20)), gunmetalMat);
+  twRing.position.set(0, 0.184, 0.089);
+  sp.add(twRing);
+  const twDome = new THREE.Mesh(
+    track(new THREE.SphereGeometry(0.016, 14, 10)),
+    track(new THREE.MeshStandardMaterial({ color: 0x191b1f, roughness: 0.28, metalness: 0.25 }))
+  );
+  twDome.scale.set(1, 1, 0.5);
+  twDome.position.set(0, 0.184, 0.088);
+  sp.add(twDome);
+  // Subtle amber power LED indicator
+  const spLed = new THREE.Mesh(
+    track(new THREE.CircleGeometry(0.0032, 10)),
+    track(new THREE.MeshStandardMaterial({ color: 0xffd089, emissive: 0xffb347, emissiveIntensity: 1.4 }))
+  );
+  spLed.position.set(0.044, 0.032, 0.09);
+  sp.add(spLed);
   deskGroup.add(sp);
 
   // Articulated Desk Lamp
@@ -1241,7 +1382,7 @@ export function buildBedroomScene(
   const deskBulb = new THREE.Mesh(track(new THREE.SphereGeometry(0.024, 12, 10)), deskLampBulbMat);
   deskBulb.position.set(0.17, 0.35, 0);
   lampGroup.add(deskBulb);
-  const deskLampLight = new THREE.PointLight(0xffcb86, 1.25, 4.0, 2);
+  const deskLampLight = new THREE.PointLight(0xffc97f, 2.2, 3.0, 2);
   deskLampLight.position.set(0.2, 0.32, 0.02);
   lampGroup.add(deskLampLight);
   tagInteractable(lampShade, 'desk-lamp', 'Toggle Desk Lamp');
@@ -1286,7 +1427,7 @@ export function buildBedroomScene(
   deskGroup.add(mugGroup);
 
   // Kept unattached to deskGroup to reduce global PointLight shader count (deskLampLight lights the desk area)
-  const screenLight = new THREE.PointLight(0x76b8e0, 1.15, 3.8, 2);
+  const screenLight = new THREE.PointLight(0x76b8e0, 1.15, 2.2, 2);
   screenLight.position.set(-0.1, deskTopY + 0.38, 0.26);
 
   scene.add(deskGroup);
@@ -1323,26 +1464,44 @@ export function buildBedroomScene(
     arm.position.set(Math.sin(a) * 0.155, 0.078, Math.cos(a) * 0.155);
     arm.rotation.y = a;
     chairGroup.add(arm);
-    const wheel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.026, 0.026, 0.022, 12)), matteBlackMat);
+    const wheel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.026, 0.026, 0.022, 14)), matteBlackMat);
     wheel.rotation.z = Math.PI / 2;
     wheel.position.set(Math.sin(a) * 0.295, 0.026, Math.cos(a) * 0.295);
-    chairGroup.add(wheel);
+    const casterFork = new THREE.Mesh(track(new THREE.BoxGeometry(0.028, 0.042, 0.024)), gunmetalMat);
+    casterFork.position.set(Math.sin(a) * 0.295, 0.056, Math.cos(a) * 0.295);
+    casterFork.rotation.y = a;
+    chairGroup.add(wheel, casterFork);
   }
   const gasLift = new THREE.Mesh(track(new THREE.CylinderGeometry(0.026, 0.03, 0.36, 14)), gunmetalMat);
   gasLift.position.y = 0.26;
   chairGroup.add(gasLift);
+  const tiltHousing = new THREE.Mesh(track(new THREE.BoxGeometry(0.18, 0.055, 0.22)), gunmetalMat);
+  tiltHousing.position.set(0, 0.41, 0);
+  const tiltLever = new THREE.Mesh(track(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 8)), brushedAluminumMat);
+  tiltLever.rotation.z = Math.PI / 2;
+  tiltLever.position.set(0.14, 0.405, 0.03);
+  chairGroup.add(tiltHousing, tiltLever);
   const chairFabric = track(
     q.useClearcoat
       ? new THREE.MeshPhysicalMaterial({
           color: 0x2a2f38,
           roughness: 0.88,
-          sheen: 0.5,
+          sheen: 0.58,
           sheenRoughness: 0.72,
-          sheenColor: new THREE.Color(0x525a6a),
+          sheenColor: new THREE.Color(0x5a6375),
         })
       : new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.86 })
   );
-  const chairTrim = track(new THREE.MeshStandardMaterial({ color: 0x9c553b, roughness: 0.72 }));
+  const chairTrim = track(
+    q.useClearcoat
+      ? new THREE.MeshPhysicalMaterial({
+          color: 0x9c553b,
+          roughness: 0.46,
+          clearcoat: 0.22,
+          clearcoatRoughness: 0.42,
+        })
+      : new THREE.MeshStandardMaterial({ color: 0x9c553b, roughness: 0.62 })
+  );
   const seatCushion = new THREE.Mesh(track(createSoftBoxGeometry(0.5, 0.08, 0.48, 8, 4, 8, 0.03)), chairFabric);
   seatCushion.position.set(0, 0.46, 0);
   seatCushion.castShadow = true;
@@ -1362,11 +1521,14 @@ export function buildBedroomScene(
     pad.position.set(ax, 0.67, 0.01);
     chairGroup.add(post, pad);
   });
-  const lumbar = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.14, 0.06)), chairTrim);
+  const lumbar = new THREE.Mesh(track(createSoftBoxGeometry(0.32, 0.135, 0.068, 6, 4, 3, 0.024)), chairTrim);
   lumbar.position.set(0, 0.62, -0.17);
+  lumbar.castShadow = true;
   chairGroup.add(lumbar);
-  const headrest = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.12, 0.065)), chairTrim);
+  const headrest = new THREE.Mesh(track(createSoftBoxGeometry(0.25, 0.12, 0.072, 6, 4, 3, 0.024)), chairTrim);
   headrest.position.set(0, 1.2, -0.26);
+  headrest.rotation.x = 0.14;
+  headrest.castShadow = true;
   chairGroup.add(headrest);
   tagInteractable(backrest, 'pc-sit', 'Sit down & use Gaming PC');
   tagInteractable(seatCushion, 'pc-sit', 'Sit down & use Gaming PC');
@@ -1571,7 +1733,7 @@ export function buildBedroomScene(
   const nsShade = new THREE.Mesh(track(new THREE.CylinderGeometry(0.12, 0.15, 0.21, 20)), nightLampBulbMat);
   nsShade.position.y = 0.88;
   nsGroup.add(nsShade);
-  const nightLampLight = new THREE.PointLight(0xffb86c, 1.15, 4.2, 2);
+  const nightLampLight = new THREE.PointLight(0xffb462, 1.8, 2.6, 2);
   nightLampLight.position.set(-0.08, 0.88, 0);
   nsGroup.add(nightLampLight);
   tagInteractable(nsShade, 'night-lamp', 'Toggle Bedside Lamp');
@@ -1585,12 +1747,22 @@ export function buildBedroomScene(
   armChair.position.set(2.95, 0, -2.2);
   armChair.rotation.y = -0.68;
   const acMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x8d6952,
-      bumpMap: throwSet.bumpMap,
-      bumpScale: 0.008,
-      roughness: 0.88,
-    })
+    q.useClearcoat
+      ? new THREE.MeshPhysicalMaterial({
+          color: 0x8d6952,
+          bumpMap: throwSet.bumpMap,
+          bumpScale: 0.01,
+          roughness: 0.9,
+          sheen: 0.72,
+          sheenRoughness: 0.82,
+          sheenColor: new THREE.Color(0xcfa88d),
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0x8d6952,
+          bumpMap: throwSet.bumpMap,
+          bumpScale: 0.008,
+          roughness: 0.88,
+        })
   );
   const acSeat = new THREE.Mesh(track(createSoftBoxGeometry(0.76, 0.21, 0.72, 10, 4, 10, 0.045)), acMat);
   acSeat.position.y = 0.34;
@@ -1603,6 +1775,25 @@ export function buildBedroomScene(
   acBack.castShadow = true;
   acBack.receiveShadow = true;
   armChair.add(acBack);
+  // Plush cream linen lumbar throw pillow
+  const acPillowMat = track(
+    q.useClearcoat
+      ? new THREE.MeshPhysicalMaterial({
+          color: 0xe6dccb,
+          bumpMap: throwSet.bumpMap,
+          bumpScale: 0.008,
+          roughness: 0.92,
+          sheen: 0.68,
+          sheenRoughness: 0.86,
+          sheenColor: new THREE.Color(0xfbf5ea),
+        })
+      : new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.92 })
+  );
+  const acPillow = new THREE.Mesh(track(createSoftBoxGeometry(0.42, 0.24, 0.11, 8, 6, 4, 0.038)), acPillowMat);
+  acPillow.position.set(0.03, 0.53, -0.13);
+  acPillow.rotation.set(-0.28, -0.06, 0.04);
+  acPillow.castShadow = true;
+  armChair.add(acPillow);
   [-0.34, 0.34].forEach((ax) => {
     const ar = new THREE.Mesh(track(createSoftBoxGeometry(0.115, 0.32, 0.64, 4, 4, 8, 0.025)), acMat);
     ar.position.set(ax, 0.51, -0.02);
@@ -1789,27 +1980,43 @@ export function buildBedroomScene(
   const saucer = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.21, 0.04, 20)), terracottaMat);
   saucer.position.y = 0.02;
   plantGroup.add(saucer);
-  const planter = new THREE.Mesh(track(new THREE.CylinderGeometry(0.26, 0.19, 0.44, 22)), terracottaMat);
+  const planter = new THREE.Mesh(track(new THREE.CylinderGeometry(0.26, 0.19, 0.44, 24)), terracottaMat);
   planter.position.y = 0.24;
   planter.castShadow = true;
   plantGroup.add(planter);
+  const planterRim = new THREE.Mesh(track(new THREE.TorusGeometry(0.255, 0.024, 10, 28)), terracottaMat);
+  planterRim.rotation.x = Math.PI / 2;
+  planterRim.position.y = 0.455;
+  plantGroup.add(planterRim);
   const soil = new THREE.Mesh(
-    track(new THREE.CircleGeometry(0.24, 18)),
-    track(new THREE.MeshStandardMaterial({ color: 0x291d14, roughness: 0.98 }))
+    track(new THREE.SphereGeometry(0.242, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42)),
+    track(new THREE.MeshStandardMaterial({ color: 0x261a12, roughness: 0.96 }))
   );
-  soil.rotation.x = -Math.PI / 2;
-  soil.position.y = 0.44;
+  soil.scale.set(1, 0.22, 1);
+  soil.position.y = 0.41;
   plantGroup.add(soil);
 
   const monsteraTex = track(createMonsteraLeafTex());
   const monsteraMat = track(
-    new THREE.MeshStandardMaterial({
-      map: monsteraTex,
-      alphaTest: 0.42,
-      roughness: 0.36,
-      metalness: 0.04,
-      side: THREE.DoubleSide,
-    })
+    q.useClearcoat
+      ? new THREE.MeshPhysicalMaterial({
+          map: monsteraTex,
+          alphaTest: 0.42,
+          roughness: 0.32,
+          metalness: 0.02,
+          clearcoat: 0.35,
+          clearcoatRoughness: 0.28,
+          sheen: 0.24,
+          sheenColor: new THREE.Color(0x5fa662),
+          side: THREE.DoubleSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          map: monsteraTex,
+          alphaTest: 0.42,
+          roughness: 0.36,
+          metalness: 0.04,
+          side: THREE.DoubleSide,
+        })
   );
   // Gently arched leaf blade geometry
   const leafBladeGeo = track(new THREE.PlaneGeometry(0.42, 0.46, 4, 4));
@@ -1817,7 +2024,8 @@ export function buildBedroomScene(
   for (let i = 0; i < lPos.count; i++) {
     const lx = lPos.getX(i);
     const ly = lPos.getY(i);
-    const archZ = -Math.pow((ly + 0.23) / 0.46, 1.8) * 0.09 - Math.abs(lx) * 0.06;
+    const archT = Math.max(0, (ly + 0.23) / 0.46);
+    const archZ = -Math.pow(archT, 1.8) * 0.09 - Math.abs(lx) * 0.06;
     lPos.setZ(i, archZ);
   }
   leafBladeGeo.computeVertexNormals();
@@ -1986,9 +2194,9 @@ export function buildBedroomScene(
     sunLight.shadow.camera.right = 6.5;
     sunLight.shadow.camera.top = 5.5;
     sunLight.shadow.camera.bottom = -3.5;
-    sunLight.shadow.bias = -0.0004;
-    sunLight.shadow.normalBias = 0.02;
-    sunLight.shadow.radius = 2.8;
+    sunLight.shadow.bias = -0.00035;
+    sunLight.shadow.normalBias = 0.018;
+    sunLight.shadow.radius = 3.4;
   }
   scene.add(sunLight);
 
@@ -1996,7 +2204,7 @@ export function buildBedroomScene(
   const rimLight = new THREE.DirectionalLight(0x9cb8db, 0);
   rimLight.position.set(4.5, 3.0, 3.0);
 
-  const ceilingLight = new THREE.PointLight(0xfff1dc, 1.15, 11.0, 1.5);
+  const ceilingLight = new THREE.PointLight(0xfff1dc, 1.65, 11.5, 1.6);
   ceilingLight.position.set(0, ROOM_H - 0.4, 0.1);
   scene.add(ceilingLight);
 
@@ -2047,13 +2255,11 @@ export function buildBedroomScene(
       );
       japaneseVillage.update(dt, elapsed, inLabOrArena, sunLight, hemiLight, scene.fog);
       if (!inLabOrArena) {
-        const curtainScale = curtainBlend > 0.05 ? 1 - curtainBlend * 0.72 : 1;
-        sunLight.intensity *= 0.48 * curtainScale;
-        hemiLight.intensity *= 0.34;
-        moteMat.opacity *= 0.55;
-        if (curtainBlend > 0.05) {
-          moteMat.opacity *= 1 - curtainBlend * 0.75;
-        }
+        const curtainScale = curtainBlend > 0.05 ? 1 - curtainBlend * 0.92 : 1;
+        const hemiCurtainScale = curtainBlend > 0.05 ? 1 - curtainBlend * 0.68 : 1;
+        sunLight.intensity *= 0.78 * curtainScale;
+        hemiLight.intensity *= 0.52 * hemiCurtainScale;
+        moteMat.opacity *= 0.75 * curtainScale;
       }
     },
     updateCurtains: (dt: number, closed: boolean) => {
@@ -2091,7 +2297,7 @@ export function buildBedroomScene(
     secondaryScreenTex,
     secondaryScreenMat,
     pcFrontGlassMat,
-    bedroomEnvIntensity: 0.26,
+    bedroomEnvIntensity: 0.58,
     updateMood: (mood, roomLightOn) => {
       curMood = mood;
       curCeilingOn = roomLightOn;
@@ -2104,9 +2310,9 @@ export function buildBedroomScene(
       primaryScreenTex.needsUpdate = true;
       drawVerticalMonitorScreen(secondaryScreenCanvas, pcOn);
       secondaryScreenTex.needsUpdate = true;
-      primaryScreenMat.emissiveIntensity = pcOn ? 0.62 : 0;
-      secondaryScreenMat.emissiveIntensity = pcOn ? 0.52 : 0;
-      screenLight.intensity = pcOn ? 0.55 : 0;
+      primaryScreenMat.emissiveIntensity = pcOn ? 0.92 : 0;
+      secondaryScreenMat.emissiveIntensity = pcOn ? 0.78 : 0;
+      screenLight.intensity = pcOn ? 0.95 : 0;
       powerLedMat.emissive.setHex(pcOn ? 0x3ad189 : 0xd99b26);
       powerLedMat.color.setHex(pcOn ? 0x5ae6a0 : 0xd99b26);
       rgbMaterials.forEach((m) => {
@@ -2135,19 +2341,30 @@ export function buildBedroomScene(
     const allLightsOff = !curCeilingOn && !curDeskOn && !curNightOn;
     const partialDim = !curCeilingOn && (curDeskOn || curNightOn);
 
-    deskLampLight.intensity = curDeskOn ? 0.44 : 0;
-    deskLampBulbMat.emissiveIntensity = curDeskOn ? 0.48 : 0;
-    nightLampLight.intensity = curNightOn ? 0.38 : 0;
-    nightLampBulbMat.emissiveIntensity = curNightOn ? 0.4 : 0;
+    deskLampLight.intensity = curDeskOn ? 2.2 : 0;
+    deskLampBulbMat.emissiveIntensity = curDeskOn ? 1.85 : 0;
+    nightLampLight.intensity = curNightOn ? 1.8 : 0;
+    nightLampBulbMat.emissiveIntensity = curNightOn ? 1.55 : 0;
 
     if (!(scene.fog instanceof THREE.FogExp2)) {
       scene.fog = new THREE.FogExp2(0x9b5a3d, 0.00018);
     }
-    ceilingLight.intensity = curCeilingOn ? 0.36 : 0;
-    refsObj.bedroomEnvIntensity = allLightsOff ? 0.03 : partialDim ? 0.12 : 0.26;
+    ceilingLight.intensity = curCeilingOn ? 1.65 : 0;
+    // Scale room ambient reflections proportionally to the active light capacity:
+    // Ceiling light fills the room; small lamps only provide faint localized bounce.
+    refsObj.bedroomEnvIntensity = curCeilingOn
+      ? 0.56
+      : curDeskOn && curNightOn
+        ? 0.24
+        : partialDim
+          ? 0.16
+          : 0.04;
+    if (allLightsOff) {
+      refsObj.bedroomEnvIntensity = 0.04;
+    }
 
     ceilingDiscMats.forEach((m) => {
-      m.emissiveIntensity = curCeilingOn ? 0.1 : 0.0;
+      m.emissiveIntensity = curCeilingOn ? 0.85 : 0.0;
     });
   }
 

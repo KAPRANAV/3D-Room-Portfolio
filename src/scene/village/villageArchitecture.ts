@@ -107,8 +107,26 @@ export function buildVillageArchitecture(
       opacity: 0.94,
     })
   );
-  const norenIndigoMat = track(new THREE.MeshStandardMaterial({ color: 0x263854, roughness: 0.9, side: THREE.DoubleSide }));
-  const norenCrimsonMat = track(new THREE.MeshStandardMaterial({ color: 0x8d2b24, roughness: 0.9, side: THREE.DoubleSide }));
+  const norenIndigoMat = track(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x263854,
+      roughness: 0.88,
+      sheen: 0.65,
+      sheenRoughness: 0.85,
+      sheenColor: new THREE.Color(0x6b84ad),
+      side: THREE.DoubleSide,
+    })
+  );
+  const norenCrimsonMat = track(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x8d2b24,
+      roughness: 0.88,
+      sheen: 0.65,
+      sheenRoughness: 0.85,
+      sheenColor: new THREE.Color(0xd96b62),
+      side: THREE.DoubleSide,
+    })
+  );
   const chochinMat = track(
     new THREE.MeshStandardMaterial({
       color: 0xffe2be,

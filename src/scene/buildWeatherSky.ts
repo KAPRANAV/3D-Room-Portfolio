@@ -369,8 +369,8 @@ export function buildWeatherSky(): WeatherSkyRefs {
     sunLight.intensity = sunInt * indoorDim;
     sunLight.position.set(-14.0, sunY, 2.2);
     hemiLight.color.copy(tmpMid);
-    hemiLight.groundColor.setHex(nightBlend > 0.5 ? 0x161924 : 0x4f4134);
-    hemiLight.intensity = (nightBlend > 0.5 ? 0.24 : 0.55) * indoorDim;
+    hemiLight.groundColor.setHex(nightBlend > 0.5 ? 0x161924 : 0x5c4938);
+    hemiLight.intensity = (nightBlend > 0.5 ? 0.26 : 0.68) * indoorDim;
     rimLight.intensity = 0;
     moteMat.opacity = allLightsOff ? 0.02 : nightBlend > 0.5 ? 0.04 : 0.07;
 

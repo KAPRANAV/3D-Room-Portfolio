@@ -74,13 +74,18 @@ export function WindowFrame({
     dragRef.current = null;
   };
 
+  const clampedWidth = Math.min(win.width, Math.max(260, boundsWidth - 12));
+  const clampedHeight = Math.min(win.height, Math.max(200, boundsHeight - 44));
+  const clampedLeft = Math.max(4, Math.min(win.x, Math.max(4, boundsWidth - clampedWidth - 4)));
+  const clampedTop = Math.max(4, Math.min(win.y, Math.max(4, boundsHeight - clampedHeight - 38)));
+
   const style: React.CSSProperties = win.maximized
     ? { left: 0, top: 0, width: '100%', height: 'calc(100% - 34px)', zIndex: win.zIndex }
     : {
-        left: `${Math.max(4, Math.min(win.x, Math.max(4, boundsWidth - 220)))}px`,
-        top: `${Math.max(4, Math.min(win.y, Math.max(4, boundsHeight - 100)))}px`,
-        width: `${Math.min(win.width, Math.max(280, boundsWidth - 12))}px`,
-        height: `${Math.min(win.height, Math.max(220, boundsHeight - 44))}px`,
+        left: `${clampedLeft}px`,
+        top: `${clampedTop}px`,
+        width: `${clampedWidth}px`,
+        height: `${clampedHeight}px`,
         zIndex: win.zIndex,
       };
 

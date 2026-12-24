@@ -118,27 +118,29 @@ export function buildVillageFlora(
   const sakuraInnerMat = track(
     new THREE.MeshPhysicalMaterial({
       map: sakuraTex,
-      color: 0xdca0b2,
-      alphaTest: 0.42,
+      color: 0xe6a8ba,
+      alphaTest: 0.3,
       side: THREE.DoubleSide,
-      roughness: 0.78,
-      emissive: 0x3b1522,
-      emissiveIntensity: 0.14,
-      sheen: 0.45,
-      sheenColor: new THREE.Color(0xffd6e4),
+      roughness: 0.64,
+      emissive: 0x4b1b2b,
+      emissiveIntensity: 0.2,
+      sheen: 0.65,
+      sheenRoughness: 0.72,
+      sheenColor: new THREE.Color(0xffdae6),
     })
   );
   const sakuraOuterMat = track(
     new THREE.MeshPhysicalMaterial({
       map: sakuraTex,
-      color: 0xfff0f4,
-      alphaTest: 0.4,
+      color: 0xfff5f8,
+      alphaTest: 0.28,
       side: THREE.DoubleSide,
-      roughness: 0.72,
-      emissive: 0x4e1e2e,
-      emissiveIntensity: 0.18,
-      sheen: 0.55,
-      sheenColor: new THREE.Color(0xffe6ee),
+      roughness: 0.58,
+      emissive: 0x5c2638,
+      emissiveIntensity: 0.24,
+      sheen: 0.75,
+      sheenRoughness: 0.65,
+      sheenColor: new THREE.Color(0xfff0f5),
     })
   );
   const mapleInnerMat = track(
@@ -147,9 +149,11 @@ export function buildVillageFlora(
       color: 0x993822,
       alphaTest: 0.42,
       side: THREE.DoubleSide,
-      roughness: 0.78,
+      roughness: 0.76,
       emissive: 0x2f0e06,
-      emissiveIntensity: 0.12,
+      emissiveIntensity: 0.14,
+      sheen: 0.38,
+      sheenColor: new THREE.Color(0xe87b4a),
     })
   );
   const mapleOuterMat = track(
